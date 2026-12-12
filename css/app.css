@@ -118,7 +118,7 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fo
 .topbar .icon-btn { color: inherit; }
 .topbar .icon-btn:hover { background: rgba(255, 255, 255, 0.14); }
 .brand-mark { display: grid; place-items: center; width: 44px; height: 44px; color: var(--on-brand); }
-.brand-mark .logo { width: 34px; height: 34px; }
+.brand-mark .logo { display: block; width: 34px; height: 34px; border-radius: 8px; }
 
 .icon-btn {
   display: inline-grid;
@@ -372,7 +372,7 @@ body.is-fullscreen, body.has-sheet { overflow: hidden; }
 }
 .hero-field { position: absolute; right: -30px; top: -10px; width: 260px; height: auto; opacity: 0.14; pointer-events: none; }
 .hero-logo { flex: none; width: 64px; height: 64px; display: grid; place-items: center; border-radius: 18px; background: rgba(255, 255, 255, 0.12); }
-.hero-logo .logo { width: 52px; height: 52px; }
+.hero-logo .logo { display: block; width: 64px; height: 64px; border-radius: 18px; }
 .hero-text { position: relative; min-width: 0; }
 .hero-kicker { font-size: 13px; font-weight: 700; opacity: 0.8; }
 .hero h2 { font-size: 22px; font-weight: 850; letter-spacing: -0.01em; margin-top: 2px; }

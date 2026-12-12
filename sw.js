@@ -4,7 +4,7 @@
  * Dateien kommen sofort aus dem Cache und werden im Hintergrund aktualisiert.
  * Nach einem Update auf GitHub zeigt die App beim nächsten Start „Neue Version verfügbar“.
  */
-const CACHE = 'cl-trainer-v1';
+const CACHE = 'cl-trainer-v2';
 const ASSETS = [
   './',
   './index.html',
@@ -16,7 +16,8 @@ const ASSETS = [
   './icons/icon.svg',
   './icons/icon-192.png',
   './icons/icon-512.png',
-  './icons/apple-touch-icon.png'
+  './icons/apple-touch-icon.png',
+  './icons/logo.png'
 ];
 
 self.addEventListener('install', (event) => {

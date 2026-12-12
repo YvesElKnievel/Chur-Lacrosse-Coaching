@@ -139,13 +139,8 @@
   };
   const icon = (name, cls) => '<svg class="ic' + (cls ? ' ' + cls : '') + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + (ICONS[name] || '') + '</svg>';
 
-  /* Logo: Lacrosse-Stock mit Ball (neutral, ohne Vereinswappen) */
-  const LOGO_HEAD = 'M50 6C65 6 76 11 76 22C76 35 65 43 59 53L57 60H43L41 53C35 43 24 35 24 22C24 11 35 6 50 6Z';
-  const logo = (cls) => '<svg class="logo' + (cls ? ' ' + cls : '') + '" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><g transform="rotate(35 50 50)">' +
-    '<rect x="46.5" y="57" width="7" height="47" rx="3.5" fill="currentColor"/>' +
-    '<path d="M31 16h38M28 26h44M31 36h38M41 46h18M38 11v32M50 9v48M62 11v32" stroke="currentColor" stroke-width="1.8" opacity=".5" fill="none"/>' +
-    '<path d="' + LOGO_HEAD + '" fill="none" stroke="currentColor" stroke-width="5.5" stroke-linejoin="round"/>' +
-    '<circle cx="50" cy="30" r="9.5" fill="#f2b33d"/></g></svg>';
+  // Vereinslogo (icons/logo.png)
+  const logo = (cls) => '<img class="logo' + (cls ? ' ' + cls : '') + '" src="icons/logo.png" alt="" width="64" height="64" decoding="async">';
   const FIELD = '<svg class="hero-field" viewBox="0 0 200 120" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false">' +
     '<rect x="4" y="4" width="192" height="112" rx="6"/><path d="M100 4v112M60 4v112M140 4v112"/>' +
     '<circle cx="100" cy="60" r="12"/><circle cx="28" cy="60" r="10"/><circle cx="172" cy="60" r="10"/></svg>';
