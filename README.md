@@ -8,7 +8,7 @@ Eine Web-App für Lacrosse-Coaches und Spieler mit drei Rubriken:
 
 Oben in der Kopfzeile wechselt man zwischen den Rubriken.
 
-Die App läuft im Browser auf **iPhone, Android, Tablet und Computer**. Man kann sie wie eine normale App auf den Home-Bildschirm legen, und nach dem ersten Öffnen funktioniert sie auch **offline**. GitHub Pages hostet sie gratis. Training und Playbook funktionieren ganz ohne Login. Für die Team-Rubrik braucht es einmalig ein kostenloses Firebase-Projekt (Anleitung unten).
+Die App läuft im Browser auf **iPhone, Android, Tablet und Computer**. Man kann sie wie eine normale App auf den Home-Bildschirm legen, und nach dem ersten Öffnen funktioniert sie auch **offline**. GitHub Pages hostet sie gratis. Die ganze App (Training, Playbook und Team) ist **nur mit einem freigegebenen Konto** sichtbar: ohne Login erscheint nur die Anmeldung. Wer einmal freigegeben ist, kann die App auf diesem Gerät auch offline nutzen. Dafür braucht es einmalig ein kostenloses Firebase-Projekt (Anleitung unten).
 
 ---
 

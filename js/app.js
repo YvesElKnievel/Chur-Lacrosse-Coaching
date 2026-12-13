@@ -655,7 +655,7 @@
     currentView = null;
 
     let view = null;
-    try { view = route.view(path.match(route.re), query); }
+    try { view = (OPEN_ROUTE.test(path) ? null : accountGate(route)) || route.view(path.match(route.re), query); }
     catch (e) {
       console.error(e);
       view = messageView('Da ist etwas schiefgelaufen', 'Fehler: ' + (e && e.message ? e.message : e), '#/');
@@ -4046,6 +4046,8 @@
     rebuildIndex();
     rebuildPlays();
     if (!currentView) return;
+    // Abgemeldet oder Freigabe entzogen: jede Ansicht sofort sperren
+    if (!currentView.gate && gateBlocks()) { closeAllSheetsSilently(); cloudPending = false; refresh(); return; }
     if (!wantsRefresh(currentView, topics)) { renderTopbar(currentView); return; }
     if (sheets.length || isEditing()) { cloudPending = true; return; }
     cloudPending = false;
@@ -4798,6 +4800,44 @@
       : '';
   }
 
+  /* Ganze App nur mit freigegebenem Konto. Offen bleiben nur Login/Profil und der Einladungslink. */
+  const OPEN_ROUTE = /^\/(profil|beitreten)$/;
+  const GATE_KEY = 'cl-gate-ok';
+  function accountGate(route) {
+    if (!cloud.configured) return null;
+    const base = { title: state.settings.teamName, subtitle: 'Trainingsplaner', docTitle: 'Anmelden', tab: route.tab, cloudRefresh: true, gate: true };
+    let known = '';
+    try { known = localStorage.getItem(GATE_KEY) || ''; } catch (e) { /* egal */ }
+    // Schon einmal freigegeben: beim Start und offline (z. B. auf dem Platz) nicht warten
+    if (cloud.status !== 'ready') return known ? null : Object.assign(cloudStateView(base) || base, { loading: cloud.status !== 'error' });
+    const lock = (v) => { try { localStorage.removeItem(GATE_KEY); } catch (e) { /* egal */ } return v; };
+    if (!cloud.user) {
+      return lock(Object.assign(base, {
+        html: '<section class="hero">' + FIELD + '<div class="hero-logo">' + logo() + '</div><div class="hero-text"><div class="hero-kicker">' + esc(state.settings.teamName) + '</div><h2>Nur für Team-Mitglieder</h2></div></section>' +
+          sectionCard('Mit deinem Konto siehst du', 'users', '<ul class="checks"><li>alle Drills und den Trainingsplaner</li><li>das Playbook mit allen Spielzügen</li>' +
+            '<li>Termine, An- und Abmeldung und alles, was dein Team teilt</li></ul>') +
+          '<div class="btn-row"><a class="btn btn-primary btn-lg" href="#/profil" data-action="go-login">' + icon('user') + 'Anmelden oder Profil erstellen</a></div>' +
+          '<p class="small muted center">Neue Profile werden zuerst von der Admin-Person freigegeben.</p>',
+        on: { 'go-login': () => { authMode = 'login'; go('#/profil'); } }
+      }));
+    }
+    if (cloud.user.uid === known && cloud.approved !== false) return null;
+    if (!cloud.profileLoaded) return Object.assign(base, { loading: true, html: rulesNotice() + loadingHtml('Profil wird geladen …') });
+    if (!cloud.profile) return lock(Object.assign(base, { html: '<div class="empty"><h3>Fast geschafft</h3><p>Bitte vervollständige zuerst dein Profil.</p><div class="btn-row"><a class="btn btn-primary" href="#/profil">Zum Profil</a></div></div>' }));
+    const wait = approvalView(base);
+    if (wait) return cloud.approved === false ? lock(wait) : Object.assign(wait, { loading: true });
+    try { localStorage.setItem(GATE_KEY, cloud.user.uid); } catch (e) { /* egal */ }
+    return null;
+  }
+
+  function gateBlocks() {
+    const path = parseHash().path;
+    if (OPEN_ROUTE.test(path)) return false;
+    const route = ROUTES.find((r) => r.re.test(path));
+    const v = route ? accountGate(route) : null;
+    return !!v && !v.loading;
+  }
+
   function approvalView(base) {
     if (cloud.approved === true) return null;
     if (cloud.approved === null) return Object.assign(base, { html: rulesNotice() + loadingHtml('Freigabe wird geprüft …') });
@@ -4805,7 +4845,7 @@
       html: '<div class="empty"><div class="empty-icon">' + icon('clock') + '</div><h3>Warte auf Freigabe</h3>' +
         '<p>Dein Profil (' + esc(cloud.user.email) + ') muss zuerst bestätigt werden. Die Admin-Person bekommt dafür eine E-Mail. ' +
         'Sobald sie bestätigt hat, ist dein Profil automatisch aktiv.</p>' +
-        '<p class="small muted">Drills, Spielzüge und der Trainingsplaner funktionieren auch jetzt schon auf diesem Gerät.</p>' +
+        '<p class="small muted">Danach siehst du Drills, Playbook und Termine deines Teams.</p>' +
         '<div class="btn-row"><button class="btn" type="button" data-action="auth-logout">' + icon('logout') + 'Abmelden</button>' +
         '<button class="btn btn-ghost danger-text" type="button" data-action="account-delete">' + icon('trash') + 'Profil löschen</button></div></div>',
       on: Object.assign({}, base.on, { 'auth-logout': () => doSignOut(), 'account-delete': deleteAccount })
