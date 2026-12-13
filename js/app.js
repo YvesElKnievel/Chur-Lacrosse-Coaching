@@ -4633,8 +4633,8 @@
   /** Trainingsvorschlag für einen Termin – für alle im Team gleich (gleicher Zufallswert). */
   function eventSuggestion(ev) {
     const ro = rosterOf(ev);
-    const coachSet = new Set(ev.coaches.map((c) => c.id));
-    const players = ro.yes.filter((x) => !coachSet.has(x.uid));
+    // Alle Zusagen zählen als Spieler – auch eingeteilte Coaches können mitspielen
+    const players = ro.yes;
     const f = suggestFocus(players);
     const goalies = players.filter((x) => x.positions.indexOf('goalie') >= 0).length;
     const pool = DEFAULT_DRILLS.concat(teamData.drills.filter((d) => !DEFAULT_IDS.has(d.id)));
@@ -5411,7 +5411,7 @@
           '<h2>Fokus ' + esc(FOCUS_INFO[r.focus].label) + '</h2></div>' +
           '<button class="btn btn-sm" type="button" data-action="sug-roll">' + icon('dice') + 'Neu</button></div>' +
           '<p class="small">' + esc(sug.info.reason) + '</p>' +
-          (sug.players.length ? '<p class="small muted">Zusagen: ' + esc(tallyText(sug.players)) + (sug.players.length < ro.yes.length ? ' (ohne Coaches)' : '') + '</p>' : '') +
+          (sug.players.length ? '<p class="small muted">Zusagen: ' + esc(tallyText(sug.players)) + '</p>' : '') +
           '<div class="meta"><span>' + icon('clock') + fmtMin(planTotal(r.items)) + '</span><span>' + icon('list') + plural(countDrills(r.items), 'Drill', 'Drills') + '</span></div>' +
           r.warnings.map((w) => '<div class="notice warn">' + icon('warn') + '<div>' + esc(w) + '</div></div>').join('') +
           mixHtml(r.items) +
@@ -5480,7 +5480,7 @@
           const next = seriesFrom(ev);
           openSheet({
             title: 'Coaches · ' + fmtDateShort(ev.date),
-            body: '<p class="small muted">Wer coacht ' + (isGame(ev) ? 'dieses Spiel' : 'dieses Training') + '? Mehrere möglich – auch Spieler/innen.' + (isGame(ev) ? '' : ' Wer coacht, zählt beim Vorschlag nicht als Spieler.') + '</p>' +
+            body: '<p class="small muted">Wer coacht ' + (isGame(ev) ? 'dieses Spiel' : 'dieses Training') + '? Mehrere möglich – auch Spieler/innen.' + (isGame(ev) ? '' : ' Coaches, die zusagen, zählen beim Vorschlag auch als Spieler.') + '</p>' +
               coachChips(ev.coaches.map((c) => c.id)) +
               (next.length > 1 ? '<label class="mini-switch co-next"><input type="checkbox" id="co-next">Auch für alle folgenden Termine der Serie (' + next.length + ')</label>' : ''),
             foot: '<button class="btn" type="button" data-sheet-close>Abbrechen</button><button class="btn btn-primary" type="button" data-co-ok>' + icon('check') + 'Speichern</button>',
@@ -5649,7 +5649,7 @@
       cloud.members.map((m) => opt(m.uid, m.name + (m.role !== 'player' ? ' (' + ROLES[m.role] + ')' : ''), d.responsibleId)).join('') + '</select>' +
       '<small class="k-training">Diese Person sieht den Trainingsvorschlag und legt den Plan fest.</small><small class="k-game">Diese Person organisiert das Spiel, z. B. Treffpunkt und Material.</small></label>' +
       '<fieldset class="field"><legend>Coaches</legend>' + coachChips(d.coaches.map((c) => c.id)) +
-      '<small>Mehrere möglich – auch Spieler/innen.<span class="k-training"> Wer coacht, zählt beim Trainingsvorschlag nicht als Spieler.</span></small></fieldset>' +
+      '<small>Mehrere möglich – auch Spieler/innen.<span class="k-training"> Coaches, die zusagen, zählen beim Trainingsvorschlag auch als Spieler.</span></small></fieldset>' +
       '<div class="field k-game"><span>Spielzüge aus dem Playbook</span><div id="ev-plays" class="ev-plays"></div>' +
       '<div><button class="btn btn-sm" type="button" id="ev-plays-btn">' + icon('layers') + 'Spielzüge wählen</button></div>' +
       '<small>Alle im Team sehen die gewählten Spielzüge im Termin und können sie Schritt für Schritt anschauen.</small></div>' +
