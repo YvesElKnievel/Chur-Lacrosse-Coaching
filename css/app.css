@@ -1350,3 +1350,46 @@ a.ev-place .ext { width: 14px; height: 14px; color: var(--text-3); flex: none; }
 .field-link[hidden] { display: none; }
 .field-link a { display: inline-flex; align-items: center; gap: 5px; color: var(--accent); font-weight: 700; }
 .field-link .ic { width: 15px; height: 15px; }
+
+/* Autor bei Drills und Spielzügen */
+.author-line { display: flex; align-items: center; gap: 6px; margin-top: 6px; color: var(--text-2); font-size: 14px; }
+.author-line .ic { width: 16px; height: 16px; color: var(--accent); flex: none; }
+.author-line b { color: var(--text); }
+
+/* Game Day */
+.mode-gd { --mc: var(--att); --mc-bg: var(--att-bg); grid-column: 1 / -1; min-height: 0; }
+.gd-intro p { margin-top: 8px; }
+.gd-card { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--border); border-left: 4px solid var(--att); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); color: var(--text); text-decoration: none; }
+.gd-card:hover { border-color: var(--att); }
+.gd-card-icon { display: grid; place-items: center; flex: none; width: 42px; height: 42px; border-radius: 12px; background: var(--att-bg); color: var(--att-ink); }
+.gd-card-icon .ic { width: 22px; height: 22px; }
+.gd-card .meta { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; color: var(--text-2); }
+.gd-card .meta span { display: inline-flex; align-items: center; gap: 4px; }
+.gd-card .meta .ic { width: 14px; height: 14px; }
+.gd-flow { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.gd-step { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 8px; align-items: start; }
+.gd-num { display: grid; place-items: center; flex: none; width: 26px; height: 26px; margin-top: 10px; border-radius: 50%; background: var(--surface-3); color: var(--text-2); font-size: 13px; font-weight: 800; }
+.gd-block-view h3 { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 800; }
+.gd-block-view h3 .ic { width: 18px; height: 18px; color: var(--accent); }
+.gd-block-view p { margin-top: 6px; color: var(--text-2); }
+.gd-play-view { display: grid; gap: 6px; }
+.gd-call { display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 10px; background: var(--accent-soft); color: var(--accent); font-weight: 700; font-size: 14px; }
+.gd-call .ic { width: 15px; height: 15px; flex: none; }
+.gd-items { display: grid; gap: 10px; }
+.gd-item { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--border); border-left: 4px solid var(--pc, var(--accent)); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); }
+.gd-item.gd-block { --pc: var(--border-strong); }
+.gd-item-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.gd-item-head .gd-num { margin-top: 0; }
+.gd-item .gd-ic { width: 18px; height: 18px; flex: none; color: var(--pc, var(--accent)); }
+.gd-item.gd-block .gd-ic { color: var(--accent); }
+.gd-name { display: grid; flex: 1; min-width: 0; }
+.gd-name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gd-name small { color: var(--text-3); font-size: 12px; }
+.gd-item .gd-title { flex: 1; min-width: 0; min-height: 40px; font-weight: 700; }
+.gd-item .gd-note { min-height: 42px; font-size: 15px; }
+.gd-tools { display: flex; flex: none; gap: 0; }
+.gd-tools .icon-btn { width: 36px; height: 36px; }
+.gd-tools .icon-btn .ic { width: 18px; height: 18px; }
+.gd-tools .icon-btn:disabled { opacity: 0.3; }
+.gd-add { display: grid; gap: 12px; }
+.gd-empty { padding: 8px 2px; }

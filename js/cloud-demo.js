@@ -76,7 +76,7 @@ export function createDemoDriver() {
     const isAdmin = (t) => A.isMember(t) && A.role(t) === 'admin';
     const del = after === null;
     const create = before === null;
-    if (s[0] === 'users') return s[1] === uid && (s.length === 2 || (approved(pre) && ['drills', 'plays', 'trainings'].indexOf(s[2]) >= 0));
+    if (s[0] === 'users') return s[1] === uid && (s.length === 2 || (approved(pre) && ['drills', 'plays', 'trainings', 'gameplans'].indexOf(s[2]) >= 0));
     if (s[0] === 'approvals') return s[1] === uid && (del || (create && after.approved === false && after.email === (userObj() || {}).email));
     if (!approved(pre)) return false;
     if (s[0] === 'invites') {

@@ -33,8 +33,8 @@ service cloud.firestore {
     match /users/{uid} {
       allow read, write: if isUser(uid);
       match /{coll}/{id} {
-        allow read: if isUser(uid) && coll in ['drills', 'plays', 'trainings'];
-        allow write: if isUser(uid) && approved() && coll in ['drills', 'plays', 'trainings'];
+        allow read: if isUser(uid) && coll in ['drills', 'plays', 'trainings', 'gameplans'];
+        allow write: if isUser(uid) && approved() && coll in ['drills', 'plays', 'trainings', 'gameplans'];
       }
     }
 

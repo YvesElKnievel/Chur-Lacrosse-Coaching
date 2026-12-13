@@ -289,6 +289,38 @@
     return items;
   }
 
+  /* Game-Day-Plan: Ablauf fürs Spiel aus Spielzügen (Playbook) und Text-Bausteinen */
+  const GD_BLOCKS = [
+    { title: 'Aufwärmen', icon: 'clock', hint: 'Ablauf und Zeiten vor dem Anpfiff' },
+    { title: 'Aufstellung & Linien', icon: 'users', hint: 'Wer startet, welche Linien wechseln' },
+    { title: 'Matchups', icon: 'shield', hint: 'Wer deckt wen? Gefährliche Spieler des Gegners' },
+    { title: 'Face-off', icon: 'target', hint: 'Wer geht ans Face-off, was machen die Wings?' },
+    { title: 'Clear & Ride', icon: 'refresh', hint: 'Wie bringen wir den Ball nach vorne, wie stören wir?' },
+    { title: 'Über- & Unterzahl', icon: 'bolt', hint: 'Aufstellung und Calls bei Strafen' },
+    { title: 'Timeout-Plan', icon: 'flag', hint: 'Was sagen wir im Timeout?' },
+    { title: 'Notiz', icon: 'note', hint: 'Freier Text' }
+  ];
+  function normalizeGamePlan(g) {
+    if (!g || typeof g !== 'object' || Array.isArray(g)) return null;
+    const items = (Array.isArray(g.items) ? g.items : []).slice(0, 60).map((it) => {
+      if (!it || typeof it !== 'object') return null;
+      if (it.k === 'play' && isId(it.playId)) {
+        return { k: 'play', playId: it.playId, name: str(it.name, 120) || 'Spielzug', side: it.side === 'defense' ? 'defense' : 'attack', note: str(it.note, 500) };
+      }
+      if (it.k === 'block') return { k: 'block', title: str(it.title, 80) || 'Notiz', note: str(it.note, 2000) };
+      return null;
+    }).filter(Boolean);
+    return {
+      id: isId(g.id) ? g.id : 'g' + uid(),
+      title: str(g.title, 120) || 'Game-Day-Plan',
+      opponent: str(g.opponent, 80),
+      notes: str(g.notes, 3000),
+      items,
+      createdAt: Number(g.createdAt) || Date.now(),
+      updatedAt: Number(g.updatedAt) || Date.now()
+    };
+  }
+
   function normalizeTraining(t) {
     if (!t || typeof t !== 'object') return null;
     return {
@@ -349,6 +381,7 @@
       favorites: [],
       favPlays: [],
       trainings: [],
+      gamePlans: [],
       draft: null,
       genPrefs: { duration: 90, focus: 'balanced', players: 14, goalie: true, level: 'alle', conditioning: true, breaks: true, preferFavorites: true },
       genResult: null,
@@ -358,7 +391,7 @@
     };
   }
   /** Stand des letzten Abgleichs mit dem Profil (für Offline-Änderungen und Löschungen). */
-  function defaultSyncMeta() { return { owner: '', fav: '', drills: {}, plays: {}, trainings: {} }; }
+  function defaultSyncMeta() { return { owner: '', fav: '', drills: {}, plays: {}, trainings: {}, gameplans: {} }; }
 
   function uniqueById(list) {
     const m = new Map();
@@ -385,6 +418,7 @@
     s.favorites = strArr(raw.favorites);
     s.favPlays = strArr(raw.favPlays);
     s.trainings = uniqueById((Array.isArray(raw.trainings) ? raw.trainings : []).map(normalizeTraining));
+    s.gamePlans = uniqueById((Array.isArray(raw.gamePlans) ? raw.gamePlans : []).map(normalizeGamePlan));
     s.draft = normalizeDraft(raw.draft);
     const gp = raw.genPrefs || {};
     s.genPrefs = {
@@ -406,7 +440,7 @@
       if (o && typeof o === 'object') Object.keys(o).forEach((k) => { if (isId(k)) out[k] = Number(o[k]) || 1; });
       return out;
     };
-    s.syncMeta = { owner: isId(sm.owner) ? sm.owner : '', fav: typeof sm.fav === 'string' ? sm.fav : '', drills: metaMap(sm.drills), plays: metaMap(sm.plays), trainings: metaMap(sm.trainings) };
+    s.syncMeta = { owner: isId(sm.owner) ? sm.owner : '', fav: typeof sm.fav === 'string' ? sm.fav : '', drills: metaMap(sm.drills), plays: metaMap(sm.plays), trainings: metaMap(sm.trainings), gameplans: metaMap(sm.gameplans) };
     return s;
   }
 
@@ -551,6 +585,10 @@
     { re: /^\/spielzug\/([\w-]+)$/, view: (m) => viewPlayDetail(m[1]), tab: 'pb-all' },
     { re: /^\/geteilt$/, view: (m, q) => viewSharedPlay(q), tab: 'pb-all' },
     { re: /^\/whiteboard$/, view: () => viewWhiteboard(), tab: 'pb-board' },
+    { re: /^\/gameday$/, view: () => viewGameDays(), tab: 'pb-gameday' },
+    { re: /^\/gameday\/neu$/, view: (m, q) => viewGameBuilder(null, q), tab: 'pb-gameday' },
+    { re: /^\/gameday\/([\w-]+)\/bearbeiten$/, view: (m, q) => viewGameBuilder(m[1], q), tab: 'pb-gameday' },
+    { re: /^\/gameday\/([\w-]+)$/, view: (m) => viewGameDay(m[1]), tab: 'pb-gameday' },
     { re: /^\/einstellungen$/, view: () => viewSettings(), tab: '' },
     { re: /^\/team$/, view: () => viewEvents(), tab: 'tm-events' },
     { re: /^\/team\/inhalte$/, view: () => viewTeamContent(), tab: 'tm-content' },
@@ -575,6 +613,7 @@
       { id: 'pb-all', href: '#/playbook', icon: 'book', label: 'Playbook' },
       { id: 'pb-attack', href: '#/playbook/attack', icon: 'bolt', label: 'Attack' },
       { id: 'pb-defense', href: '#/playbook/defense', icon: 'shield', label: 'Defense' },
+      { id: 'pb-gameday', href: '#/gameday', icon: 'goal', label: 'Game Day' },
       { id: 'pb-board', href: '#/whiteboard', icon: 'board', label: 'Whiteboard' }
     ] },
     { id: 'team', label: 'Team', icon: 'users', href: '#/team', tabs: [
@@ -911,8 +950,8 @@
   const posBadge = (p) => '<span class="badge pos-' + p + '">' + esc(POSITIONS[p].label) + '</span>';
   const posBadges = (d) => d.positions.map(posBadge).join('');
   const catBadge = (d) => '<span class="badge badge-soft">' + esc(CATEGORIES[d.category]) + '</span>';
-  const originBadge = (d) => (d.team ? '<span class="badge badge-team">' + icon('users') + esc(firstName(d.authorName) || 'Team') + '</span>'
-    : d.custom ? '<span class="badge badge-custom">' + (d.shared ? 'Eigener Drill · geteilt' : 'Eigener Drill') + '</span>'
+  const originBadge = (d) => (d.team ? '<span class="badge badge-team">' + icon('user') + 'von ' + esc(firstName(d.authorName) || 'Team') + '</span>'
+    : d.custom ? '<span class="badge badge-custom">' + icon('user') + (d.shared ? 'von dir · geteilt' : 'von dir') + '</span>'
     : d.embedded ? '<span class="badge badge-soft">Aus Terminplan</span>'
     : d.modified ? '<span class="badge badge-custom">Angepasst</span>' : '');
   function focusBadge(f) {
@@ -1522,7 +1561,7 @@
     const lvl = { alle: 'Alle', einsteiger: 'Einsteiger', fortgeschritten: 'Fortgeschr.' }[d.level];
     const html = '<section class="detail-head ' + posClass(d) + '">' +
       '<div class="badges">' + posBadges(d) + catBadge(d) + originBadge(d) + (hidden ? '<span class="badge badge-soft">Ausgeblendet</span>' : '') + '</div>' +
-      '<h1>' + esc(d.name) + '</h1>' + (d.summary ? '<p class="lead">' + esc(d.summary) + '</p>' : '') +
+      '<h1>' + esc(d.name) + '</h1>' + (d.summary ? '<p class="lead">' + esc(d.summary) + '</p>' : '') + authorLine(d, 'Drill') +
       '<div class="facts">' + fact('clock', fmtMin(d.duration), 'Dauer') + fact('users', d.minPlayers > 1 ? 'ab ' + d.minPlayers : 'beliebig', 'Spieler') +
       fact('level', lvl, 'Stufe') + fact('goal', d.needsGoalie ? 'nötig' : 'optional', 'Goalie') + '</div></section>' +
       '<div class="action-row">' +
@@ -2858,8 +2897,21 @@
 
   const sideBadge = (p) => '<span class="badge ' + SIDES[p.side].cls + '">' + icon(SIDES[p.side].icon) + esc(SIDES[p.side].label) + '</span>';
   const typeBadge = (p) => '<span class="badge badge-soft">' + esc(PLAY_TYPES[p.type]) + '</span>';
-  const playOrigin = (p) => (p.team ? '<span class="badge badge-team">' + icon('users') + esc(firstName(p.authorName) || 'Team') + '</span>'
-    : p.custom ? '<span class="badge badge-custom">' + (p.shared ? 'Eigener Spielzug · geteilt' : 'Eigener Spielzug') + '</span>' : '');
+  const playOrigin = (p) => (p.team ? '<span class="badge badge-team">' + icon('user') + 'von ' + esc(firstName(p.authorName) || 'Team') + '</span>'
+    : p.custom ? '<span class="badge badge-custom">' + icon('user') + (p.shared ? 'von dir · geteilt' : 'von dir') + '</span>' : '');
+  /** Wer hat den Eintrag erstellt? (Detailansicht von Drills und Spielzügen) */
+  function authorLine(x, what) {
+    if (x.embedded) return '';
+    if (x.team) {
+      return '<p class="author-line">' + icon('user') + '<span>Von <b>' + esc(x.authorName || 'Mitglied') + '</b>' +
+        (x.sharedAt ? ' · geteilt am ' + esc(fmtDateShort(dateISO(new Date(x.sharedAt)))) : '') + '</span></p>';
+    }
+    if (x.custom) {
+      return '<p class="author-line">' + icon('user') + '<span>Von <b>dir</b>' + (myName() ? ' (' + esc(myName()) + ')' : '') + ' · ' +
+        (x.shared ? 'mit dem Team geteilt' : 'nur für dich sichtbar') + '</span></p>';
+    }
+    return '<p class="author-line">' + icon('book') + '<span>Standard-' + what + ' von ' + esc(state.settings.teamName) + (x.modified ? ' · von dir angepasst' : '') + '</span></p>';
+  }
   const byType = (a, b) => TYPE_ORDER.indexOf(a.type) - TYPE_ORDER.indexOf(b.type) || byName(a, b);
 
   function playCard(p) {
@@ -2901,6 +2953,7 @@
         '<div class="mode-grid">' +
         modeCard('#/playbook/attack', 'mode-rnd', 'bolt', 'Attack', plural(cnt('attack'), 'Spielzug', 'Spielzüge') + ' · Aufstellungen, Dodges, Überzahl') +
         modeCard('#/playbook/defense', 'mode-blk', 'shield', 'Defense', plural(cnt('defense'), 'Spielzug', 'Spielzüge') + ' · Grundstellung, Slides, Clear') +
+        modeCard('#/gameday', 'mode-gd', 'goal', 'Game Day', plural(state.gamePlans.length, 'Plan', 'Pläne') + ' · Spielzüge und Bausteine fürs Spiel') +
         modeCard('#/whiteboard', 'mode-wb', 'board', 'Whiteboard', 'Taktiktafel mit Ebenen – zeichnen, Schritt für Schritt zeigen, erklären') +
         '</div>';
     }
@@ -2997,7 +3050,7 @@
     const layers = p.board.layers;
     return '<section class="detail-head ' + SIDES[p.side].cls + '"><div class="badges">' + sideBadge(p) + typeBadge(p) + playOrigin(p) +
       (o.shared ? '<span class="badge badge-custom">Geteilt</span>' : '') + '</div>' +
-      '<h1>' + esc(p.name) + '</h1>' + (p.summary ? '<p class="lead">' + nl2br(p.summary) + '</p>' : '') + '</section>' +
+      '<h1>' + esc(p.name) + '</h1>' + (p.summary ? '<p class="lead">' + nl2br(p.summary) + '</p>' : '') + authorLine(p, 'Spielzug') + '</section>' +
       (o.fav ? '<div class="action-row"><button class="btn fav-toggle' + (isFavPlay(p.id) ? ' is-on' : '') + '" type="button" data-action="toggle-favplay" data-id="' + esc(p.id) + '" aria-pressed="' + isFavPlay(p.id) + '">' +
         icon('star') + '<span>' + (isFavPlay(p.id) ? 'Gemerkt' : 'Merken') + '</span></button></div>' : '') +
       '<section class="card pb-board-card ' + SIDES[p.side].cls + '"><div class="pb-viewer"></div>' +
@@ -3118,6 +3171,183 @@
         v.setStep(+el.getAttribute('data-i'));
         const box = $('.pb-board-card');
         if (box) box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    };
+  }
+
+  /* ---------- Game Day: Liste, Ansicht, Baukasten ---------- */
+  function viewGameDays() {
+    const gs = state.gamePlans.slice().sort((a, b) => b.updatedAt - a.updatedAt);
+    let html = '<section class="card gd-intro"><h2 class="sec-h">' + icon('goal') + 'Game Day</h2>' +
+      '<p class="small">Stelle den Plan fürs Spiel aus <b>Spielzügen</b> und <b>Bausteinen</b> zusammen – Aufwärmen, Matchups, Face-off, Clear & Ride, Timeout-Plan. ' +
+      'Gespeicherte Pläne trägst du bei Spiel-Terminen ein; dann sieht sie das ganze Team.</p></section>';
+    if (!gs.length) {
+      html += '<div class="empty"><div class="empty-icon">' + icon('goal') + '</div><h3>Noch keine Game-Day-Pläne</h3><p>Erstelle deinen ersten Plan für das nächste Spiel.</p>' +
+        '<div class="btn-row"><a class="btn btn-primary" href="#/gameday/neu">' + icon('plus') + 'Neuer Game-Day-Plan</a></div></div>';
+    } else {
+      html += '<div class="section-title"><span>Meine Game-Day-Pläne</span><span>' + gs.length + '</span></div><div class="play-list">' + gs.map((g) =>
+        '<a class="gd-card" href="#/gameday/' + g.id + '"><span class="gd-card-icon">' + icon('goal') + '</span><span class="play-body"><span class="play-name">' + esc(g.title) + '</span>' +
+        '<span class="meta">' + (g.opponent ? '<span>' + icon('shield') + 'gegen ' + esc(g.opponent) + '</span>' : '') + '<span>' + icon('list') + esc(gdCounts(g)) + '</span></span></span>' + icon('back', 'chev-r') + '</a>').join('') + '</div>';
+    }
+    html += '<a class="fab" href="#/gameday/neu" aria-label="Neuer Game-Day-Plan" title="Neuer Game-Day-Plan">' + icon('plus') + '</a>';
+    return { title: 'Game Day', docTitle: 'Game Day', actions: [SETTINGS_ACTION], html, cloudRefresh: ['gameplans', 'plays', 'auth'] };
+  }
+
+  function viewGameDay(id) {
+    const g = getGamePlan(id);
+    if (!g) return Object.assign(messageView('Plan nicht gefunden', 'Diesen Game-Day-Plan gibt es (nicht mehr).', '#/gameday'), { cloudRefresh: ['gameplans'] });
+    const coachEv = inTeam() && isCoachRole();
+    const html = '<section class="detail-head gd-head"><div class="badges"><span class="badge badge-game">' + icon('goal') + 'Game Day</span></div>' +
+      '<h1>' + esc(g.title) + '</h1>' + (g.opponent ? '<p class="ev-series ev-opp">' + icon('shield') + 'Gegner: ' + esc(g.opponent) + '</p>' : '') +
+      '<p class="author-line">' + icon('list') + '<span>' + esc(gdCounts(g)) + '</span></p>' +
+      (g.notes ? '<p class="plan-notes">' + nl2br(g.notes) + '</p>' : '') + '</section>' +
+      '<div class="action-row">' + (coachEv ? '<button class="btn btn-primary" type="button" data-action="gd-event">' + icon('calendar') + 'Für Spiel-Termin</button>' : '') +
+      '<a class="btn' + (coachEv ? '' : ' btn-primary') + '" href="#/gameday/' + g.id + '/bearbeiten">' + icon('edit') + 'Bearbeiten</a></div>' +
+      '<div class="section-title"><span>Ablauf</span><span>' + g.items.length + '</span></div>' + gameFlowHtml(g);
+    return {
+      title: g.title, subtitle: 'Game-Day-Plan', back: '#/gameday', docTitle: g.title,
+      actions: [{ action: 'gd-menu', icon: 'more', label: 'Weitere Aktionen' }],
+      html, cloudRefresh: ['gameplans', 'plays', 'events', 'auth'],
+      on: {
+        'gd-menu': () => openSheet({ title: g.title, body: '<div class="menu-list">' +
+          (coachEv ? menuItem('gd-event', 'calendar', 'Für Spiel-Termin', 'Plan bei einem Spiel eintragen') : '') +
+          menuItem('gd-share', 'share', 'Als Text teilen', 'Z. B. für den WhatsApp-Chat') +
+          menuItem('gd-dup', 'copy', 'Duplizieren', 'Vorlage für das nächste Spiel') +
+          menuItem('gd-delete', 'trash', 'Löschen', '', true) + '</div>' }),
+        'gd-event': () => pickGameEvent(g),
+        'gd-share': () => shareText(g.title, gameText(g)),
+        'gd-dup': () => {
+          const c = normalizeGamePlan(Object.assign({}, g, { id: 'g' + uid(), title: g.title + ' (Kopie)', createdAt: Date.now(), updatedAt: Date.now() }));
+          state.gamePlans.push(c);
+          save();
+          go('#/gameday/' + c.id + '/bearbeiten');
+        },
+        'gd-delete': async () => {
+          const ok = await confirmDialog({ title: 'Plan löschen?', text: '„' + g.title + '“ wird aus deinen Game-Day-Plänen gelöscht. Spiele, in die du ihn eingetragen hast, behalten ihn.', ok: 'Löschen', danger: true });
+          if (!ok) return;
+          state.gamePlans = state.gamePlans.filter((x) => x.id !== g.id);
+          save();
+          toast('Plan gelöscht');
+          go('#/gameday', true);
+        }
+      }
+    };
+  }
+
+  /** Arbeitskopie des Baukastens – bleibt erhalten, wenn man zwischendurch einen Spielzug anschaut */
+  let gdWork = null;
+  function viewGameBuilder(id, query) {
+    const evId = query && isId(query.ev) ? query.ev : '';
+    const key = (id || 'neu') + '|' + evId;
+    if (!gdWork || gdWork.key !== key) {
+      const ev = evId ? getEvent(evId) : null;
+      const src = id ? getGamePlan(id) || (ev && ev.game && ev.game.id === id ? ev.game : null) : null;
+      if (id && !src) return messageView('Plan nicht gefunden', 'Diesen Game-Day-Plan gibt es (nicht mehr).', '#/gameday');
+      const g = src ? normalizeGamePlan(JSON.parse(JSON.stringify(src)))
+        : normalizeGamePlan({ title: ev ? ev.title : 'Game-Day-Plan', opponent: ev ? ev.opponent : '', items: ev && ev.plays.length
+          ? ev.plays.map((x) => ({ k: 'play', playId: x.id, name: x.name, side: x.side })) : [{ k: 'block', title: 'Aufwärmen' }, { k: 'block', title: 'Matchups' }] });
+      gdWork = { key, g, isNew: !src, hadEv: !!ev };
+    }
+    const g = gdWork.g;
+    const ev = evId ? getEvent(evId) : null; // direkt nach dem Ansetzen evtl. noch unterwegs
+    if (ev && !gdWork.hadEv) {
+      // Termin ist erst jetzt geladen: Titel und Gegner übernehmen, falls noch nichts eingetragen ist
+      gdWork.hadEv = true;
+      if (gdWork.isNew && g.title === 'Game-Day-Plan') g.title = ev.title;
+      if (!g.opponent) g.opponent = ev.opponent;
+    }
+    const back = ev ? '#/termin/' + ev.id : id ? '#/gameday/' + id : '#/gameday';
+    const html = (ev ? '<div class="notice ev-link">' + icon('calendar') + '<div><b>Für ' + esc(eventLabel(ev)) + '</b><br>„Für Termin festlegen“ speichert den Plan und trägt ihn direkt im Spiel ein.</div></div>' : '') +
+      '<form class="form" id="gd-form" novalidate><div class="form-error" id="form-error" role="alert" tabindex="-1" hidden></div>' +
+      '<section class="form-group"><label class="field"><span>Titel *</span><input name="title" maxlength="120" autocomplete="off" value="' + esc(g.title) + '"></label>' +
+      '<label class="field"><span>Gegner</span><input name="opponent" maxlength="80" autocomplete="off" placeholder="optional" value="' + esc(g.opponent) + '"></label>' +
+      '<label class="field"><span>Notizen zum Spiel</span><textarea name="notes" rows="3" maxlength="3000" placeholder="z. B. Treffpunkt, Ziele, worauf wir achten">' + esc(g.notes) + '</textarea></label></section>' +
+      '<div class="section-title"><span>Ablauf</span><span id="gd-count"></span></div><div id="gd-items" class="gd-items"></div>' +
+      '<section class="card gd-add"><h2 class="sec-h">' + icon('plus') + 'Baustein hinzufügen</h2>' +
+      '<button class="btn btn-primary btn-block" type="button" data-gd-plays>' + icon('layers') + 'Spielzüge aus dem Playbook</button>' +
+      '<div class="chips wrap gd-chips">' + GD_BLOCKS.map((b, i) => '<button class="chip" type="button" data-gd-block="' + i + '">' + icon(b.icon) + esc(b.title) + '</button>').join('') + '</div></section>' +
+      '<div class="form-actions"><button class="btn" type="button" data-action="gd-cancel">Abbrechen</button>' +
+      '<button class="btn btn-primary" type="submit">' + icon('check') + (ev ? 'Für Termin festlegen' : 'Speichern') + '</button></div></form>';
+    return {
+      title: gdWork.isNew ? 'Neuer Game-Day-Plan' : 'Plan bearbeiten', subtitle: 'Game Day', back, html, docTitle: 'Game-Day-Baukasten',
+      cloudRefresh: evId && !ev ? ['events'] : false,
+      on: { 'gd-cancel': () => { gdWork = null; go(back); } },
+      mount(root) {
+        const form = $('#gd-form', root);
+        const box = $('#gd-items', form);
+        function renderItems() {
+          $('#gd-count', form).textContent = g.items.length;
+          box.innerHTML = g.items.length ? g.items.map((it, i) => {
+            const tools = '<div class="gd-tools"><button class="icon-btn" type="button" data-gd-up="' + i + '" aria-label="Nach oben"' + (i ? '' : ' disabled') + '>' + icon('up') + '</button>' +
+              '<button class="icon-btn" type="button" data-gd-down="' + i + '" aria-label="Nach unten"' + (i < g.items.length - 1 ? '' : ' disabled') + '>' + icon('down') + '</button>' +
+              '<button class="icon-btn" type="button" data-gd-rm="' + i + '" aria-label="Entfernen">' + icon('trash') + '</button></div>';
+            if (it.k === 'play') {
+              return '<article class="gd-item ' + SIDES[it.side].cls + '"><div class="gd-item-head"><span class="gd-num">' + (i + 1) + '</span>' + icon(SIDES[it.side].icon, 'gd-ic') +
+                '<span class="gd-name"><b>' + esc(it.name) + '</b><small>' + esc(SIDES[it.side].label) + ' · Spielzug</small></span>' + tools + '</div>' +
+                '<input class="input gd-note" data-gd-note="' + i + '" maxlength="500" placeholder="Call oder Hinweis (optional)" value="' + esc(it.note) + '"></article>';
+            }
+            const b = gdBlock(it.title);
+            return '<article class="gd-item gd-block"><div class="gd-item-head"><span class="gd-num">' + (i + 1) + '</span>' + icon(b.icon, 'gd-ic') +
+              '<input class="input gd-title" data-gd-title="' + i + '" maxlength="80" aria-label="Titel des Bausteins" value="' + esc(it.title) + '">' + tools + '</div>' +
+              '<textarea class="input gd-note" data-gd-note="' + i + '" rows="2" maxlength="2000" placeholder="' + esc(b.hint) + '">' + esc(it.note) + '</textarea></article>';
+          }).join('') : '<p class="small muted gd-empty">Noch leer – füge unten Spielzüge oder Bausteine hinzu.</p>';
+        }
+        renderItems();
+        form.addEventListener('input', (e) => {
+          const t = e.target;
+          if (t.name === 'title') g.title = t.value;
+          else if (t.name === 'opponent') g.opponent = t.value;
+          else if (t.name === 'notes') g.notes = t.value;
+          else if (t.hasAttribute('data-gd-note')) g.items[+t.getAttribute('data-gd-note')].note = t.value;
+          else if (t.hasAttribute('data-gd-title')) g.items[+t.getAttribute('data-gd-title')].title = t.value;
+        });
+        form.addEventListener('click', (e) => {
+          const b = e.target.closest('button');
+          if (!b) return;
+          const swap = (i, j) => { const x = g.items[i]; g.items[i] = g.items[j]; g.items[j] = x; renderItems(); };
+          if (b.hasAttribute('data-gd-up')) { const i = +b.getAttribute('data-gd-up'); if (i > 0) swap(i, i - 1); return; }
+          if (b.hasAttribute('data-gd-down')) { const i = +b.getAttribute('data-gd-down'); if (i < g.items.length - 1) swap(i, i + 1); return; }
+          if (b.hasAttribute('data-gd-rm')) { g.items.splice(+b.getAttribute('data-gd-rm'), 1); renderItems(); return; }
+          if (b.hasAttribute('data-gd-block')) {
+            const blk = GD_BLOCKS[+b.getAttribute('data-gd-block')];
+            g.items.push({ k: 'block', title: blk.title, note: '' });
+            renderItems();
+            const last = box.querySelector('.gd-item:last-child textarea');
+            if (last) { last.scrollIntoView({ block: 'center', behavior: 'smooth' }); last.focus({ preventScroll: true }); }
+            return;
+          }
+          if (b.hasAttribute('data-gd-plays')) {
+            const cur = g.items.filter((it) => it.k === 'play').map((it) => it.playId);
+            pickPlaysSheet(cur, (plays) => {
+              const keep = new Set(plays.map((x) => x.id));
+              g.items = g.items.filter((it) => it.k !== 'play' || keep.has(it.playId));
+              const have = new Set(g.items.filter((it) => it.k === 'play').map((it) => it.playId));
+              plays.forEach((x) => { if (!have.has(x.id)) g.items.push({ k: 'play', playId: x.id, name: x.name, side: x.side, note: '' }); });
+              renderItems();
+            });
+          }
+        });
+        form.addEventListener('submit', (e) => {
+          e.preventDefault();
+          if (document.activeElement) document.activeElement.blur();
+          const errEl = $('#form-error', form);
+          if (!str(g.title, 120)) { errEl.textContent = 'Bitte einen Titel eingeben.'; errEl.hidden = false; errEl.focus(); return; }
+          if (!g.items.length) { errEl.textContent = 'Füge mindestens einen Spielzug oder Baustein hinzu.'; errEl.hidden = false; errEl.focus(); return; }
+          const out = normalizeGamePlan(Object.assign({}, g, { updatedAt: Date.now() }));
+          const i = state.gamePlans.findIndex((x) => x.id === out.id);
+          if (i >= 0) state.gamePlans[i] = out; else state.gamePlans.push(out);
+          save();
+          gdWork = null;
+          const evNow = evId ? getEvent(evId) : null;
+          if (evNow) {
+            setEventGame(evNow, out);
+            toast('Game-Day-Plan festgelegt – alle im Team sehen ihn jetzt.');
+            go('#/termin/' + evNow.id, true);
+            return;
+          }
+          toast('Plan gespeichert');
+          go('#/gameday/' + out.id, true);
+        });
       }
     };
   }
@@ -3490,6 +3720,12 @@
       if (i < 0) { state.trainings.push(t); newTrainings.push(t); trainings++; }
       else if (t.updatedAt > state.trainings[i].updatedAt) { state.trainings[i] = t; trainings++; }
     });
+    (Array.isArray(raw.gamePlans) ? raw.gamePlans : []).forEach((x) => {
+      const g = x && isId(x.id) ? normalizeGamePlan(x) : null;
+      if (!g) return;
+      const i = state.gamePlans.findIndex((c) => c.id === g.id);
+      if (i < 0) { state.gamePlans.push(g); trainings++; } else if (g.updatedAt > state.gamePlans[i].updatedAt) { state.gamePlans[i] = g; trainings++; }
+    });
     (Array.isArray(raw.customPlays) ? raw.customPlays : []).forEach((x) => {
       if (!x || !isId(x.id) || DEFAULT_PLAY_IDS.has(x.id)) return;
       const p = normalizePlay(x);
@@ -3641,6 +3877,7 @@
             customPlays: state.customPlays,
             board: state.board,
             trainings: state.trainings,
+            gamePlans: state.gamePlans,
             favorites: state.favorites,
             hiddenDrills: state.hiddenDrills
           });
@@ -3693,10 +3930,11 @@
   const PRIV_KINDS = {
     drills: { key: 'customDrills', norm: normalizeDrill, rebuild: () => rebuildIndex(), label: ['eigener Drill', 'eigene Drills'] },
     plays: { key: 'customPlays', norm: normalizePlay, rebuild: () => rebuildPlays(), label: ['eigener Spielzug', 'eigene Spielzüge'] },
-    trainings: { key: 'trainings', norm: normalizeTraining, rebuild: () => {}, label: ['Training', 'Trainings'] }
+    trainings: { key: 'trainings', norm: normalizeTraining, rebuild: () => {}, label: ['Training', 'Trainings'], private: true },
+    gameplans: { key: 'gamePlans', norm: normalizeGamePlan, rebuild: () => {}, label: ['Game-Day-Plan', 'Game-Day-Pläne'], private: true, optional: true }
   };
   /** Was zuletzt mit der Datenbank abgeglichen wurde (id → JSON). null = noch nicht geladen. */
-  const synced = { drills: null, plays: null, trainings: null, fav: null };
+  const synced = { drills: null, plays: null, trainings: null, gameplans: null, fav: null };
   const privSubs = [];
   const teamSubs = [];
   let pendingProfile = null;
@@ -3854,6 +4092,18 @@
   }
   /** Game-Plan im Termin: gewählte Spielzüge, nach Attack und Defense */
   function gamePlaysHtml(ev, canEdit) {
+    if (ev.game) {
+      const g = ev.game;
+      return '<section class="card plan-card game-card"><div class="plan-head"><div><div class="eyebrow">' + icon('goal') + 'Game-Day-Plan</div>' +
+        '<h2>' + esc(g.title) + '</h2><div class="meta"><span>' + icon('list') + esc(gdCounts(g)) + '</span>' + (ev.gameBy ? '<span>von ' + esc(firstName(ev.gameBy)) + '</span>' : '') + '</div></div></div>' +
+        (g.notes ? '<p class="plan-notes">' + nl2br(g.notes) + '</p>' : '') +
+        '<div class="btn-row"><button class="btn" type="button" data-action="game-share">' + icon('share') + 'Teilen</button>' +
+        '<button class="btn" type="button" data-action="game-copy">' + icon('copy') + 'In meine Pläne</button></div>' +
+        (canEdit ? '<div class="btn-row"><button class="btn btn-ghost btn-sm" type="button" data-action="game-edit">' + icon('edit') + 'Plan bearbeiten</button>' +
+          '<button class="btn btn-ghost btn-sm" type="button" data-action="game-pick">' + icon('clipboard') + 'Anderer Plan</button>' +
+          '<button class="btn btn-ghost btn-sm danger-text" type="button" data-action="game-clear">' + icon('trash') + 'Entfernen</button></div>' : '') + '</section>' +
+        '<div class="section-title"><span>Ablauf</span><span>' + g.items.length + '</span></div>' + gameFlowHtml(g);
+    }
     const n = ev.plays.length;
     let html = '<section class="card plan-card game-card"><div class="plan-head"><div><div class="eyebrow">' + icon('goal') + 'Game-Plan</div>' +
       '<h2>' + (n ? plural(n, 'Spielzug', 'Spielzüge') + ' fürs Spiel' : 'Spielzüge fürs Spiel') + '</h2>' +
@@ -3862,8 +4112,8 @@
         return k ? '<span>' + icon(SIDES[sd].icon) + k + ' ' + esc(SIDES[sd].label) + '</span>' : '';
       }).join('') + '</div>' : '') + '</div></div>' +
       (n ? '' : '<p class="small">' + (canEdit ? 'Wähle Spielzüge aus dem Playbook – das Team sieht sie hier und kann sie vor dem Spiel anschauen.' : 'Der Coach wählt die Spielzüge fürs Spiel noch aus.') + '</p>') +
-      (canEdit ? '<div class="btn-row"><button class="btn' + (n ? '' : ' btn-primary') + '" type="button" data-action="game-plays">' + icon(n ? 'edit' : 'plus') +
-        (n ? 'Spielzüge ändern' : 'Spielzüge aus dem Playbook') + '</button></div>' : '') + '</section>';
+      (canEdit ? '<div class="btn-row"><button class="btn btn-primary" type="button" data-action="game-pick">' + icon('blocks') + 'Game-Day-Plan wählen</button>' +
+        '<button class="btn" type="button" data-action="game-plays">' + icon(n ? 'edit' : 'plus') + (n ? 'Spielzüge ändern' : 'Nur Spielzüge') + '</button></div>' : '') + '</section>';
     Object.keys(SIDES).forEach((sd) => {
       const list = ev.plays.filter((x) => x.side === sd);
       if (!list.length) return;
@@ -3874,6 +4124,111 @@
       }).join('') + '</div>';
     });
     return html;
+  }
+
+  /* ---------- Game-Day-Pläne ---------- */
+  const getGamePlan = (id) => state.gamePlans.find((g) => g.id === id) || null;
+  const gdBlock = (title) => GD_BLOCKS.find((b) => b.title === title) || GD_BLOCKS[GD_BLOCKS.length - 1];
+  /** Spielzüge eines Plans (für Termin-Karte, Teilen und Zählen) */
+  function playsOfPlan(g) {
+    const seen = new Set();
+    return g.items.filter((it) => it.k === 'play' && !seen.has(it.playId) && seen.add(it.playId)).map((it) => ({ id: it.playId, name: it.name, side: it.side }));
+  }
+  function gdCounts(g) {
+    const n = g.items.filter((it) => it.k === 'play').length;
+    const b = g.items.length - n;
+    return [n ? plural(n, 'Spielzug', 'Spielzüge') : '', b ? plural(b, 'Baustein', 'Bausteine') : ''].filter(Boolean).join(' · ') || 'Noch leer';
+  }
+  /** Ablauf eines Game-Day-Plans: Bausteine und Spielzüge (mit Skizze) in Reihenfolge */
+  function gameFlowHtml(g) {
+    if (!g.items.length) return '<p class="small muted">Dieser Plan hat noch keine Bausteine.</p>';
+    return '<ol class="gd-flow">' + g.items.map((it, i) => {
+      if (it.k === 'block') {
+        const b = gdBlock(it.title);
+        return '<li class="gd-step"><span class="gd-num">' + (i + 1) + '</span><section class="card gd-block-view"><h3>' + icon(b.icon) + esc(it.title) + '</h3>' +
+          (it.note ? '<p>' + nl2br(it.note) + '</p>' : '') + '</section></li>';
+      }
+      const pl = getPlay(it.playId);
+      return '<li class="gd-step"><span class="gd-num">' + (i + 1) + '</span><div class="gd-play-view">' +
+        (pl ? playCard(pl) : '<div class="play-card play-missing ' + SIDES[it.side].cls + '"><span class="play-body"><span class="play-name">' + esc(it.name) + '</span>' +
+          '<span class="play-sum">Nicht verfügbar – dieser Spielzug ist nicht (mehr) mit dem Team geteilt.</span></span></div>') +
+        (it.note ? '<p class="gd-call">' + icon('flag') + esc(it.note) + '</p>' : '') + '</div></li>';
+    }).join('') + '</ol>';
+  }
+  function gameText(g) {
+    const out = ['🥍 ' + g.title + (g.opponent ? ' – gegen ' + g.opponent : '')];
+    if (g.notes) out.push('', g.notes);
+    g.items.forEach((it, i) => {
+      out.push('', (i + 1) + '. ' + (it.k === 'play' ? it.name + ' (' + SIDES[it.side].label + ')' : it.title));
+      if (it.note) out.push('   ' + it.note);
+    });
+    return out.join('\n');
+  }
+  /** Game-Day-Plan in einen Spiel-Termin übernehmen (null = entfernen) */
+  function setEventGame(ev, g) {
+    const data = g
+      ? { gameJson: JSON.stringify(Object.assign({}, g, { updatedAt: Date.now() })), gameBy: myName(), plays: playsOfPlan(g), updatedAt: Date.now() }
+      : { gameJson: '', gameBy: '', plays: [], updatedAt: Date.now() };
+    cloud.driver.db.update(teamPath('events/' + ev.id), data).catch(writeError);
+  }
+  const gameEvents = () => {
+    if (!inTeam() || !isCoachRole()) return [];
+    const today = todayISO();
+    return cloud.events.filter((e) => isGame(e) && !e.cancelled && e.date >= today);
+  };
+  /** Gespeicherten Plan einem Spiel-Termin zuweisen */
+  function pickGameEvent(g) {
+    const evs = gameEvents();
+    openSheet({
+      title: 'Für welches Spiel?',
+      tall: evs.length > 4,
+      body: evs.length
+        ? '<div class="menu-list">' + evs.map((e) => '<button class="menu-item" type="button" data-pick-ev="' + e.id + '">' + icon('goal') + '<span>' + esc(e.title) +
+          '<small>' + esc(fmtDateShort(e.date) + (e.time ? ' · ' + e.time : '') + (e.game ? ' · hat schon einen Plan' : '')) + '</small></span></button>').join('') + '</div>'
+        : '<p class="small muted">Es gibt noch kein kommendes Spiel. Setze unter Team → Termine ein Spiel an (Art „Spiel“).</p>' +
+          '<div class="btn-row"><button class="btn btn-primary" type="button" data-go-new>' + icon('plus') + 'Termin ansetzen</button></div>',
+      onMount(el) {
+        el.addEventListener('click', (e) => {
+          if (e.target.closest('[data-go-new]')) { closeSheet(() => go('#/termin/neu')); return; }
+          const b = e.target.closest('[data-pick-ev]');
+          if (!b) return;
+          const ev = getEvent(b.getAttribute('data-pick-ev'));
+          if (!ev) return;
+          closeSheet(async () => {
+            if (ev.game && !(await confirmDialog({ title: 'Plan ersetzen?', text: '„' + ev.title + '“ hat schon den Game-Day-Plan „' + ev.game.title + '“. Durch „' + g.title + '“ ersetzen?', ok: 'Ersetzen' }))) return;
+            setEventGame(ev, g);
+            toast('Plan für ' + fmtDateShort(ev.date) + ' eingetragen', { action: 'Ansehen', onAction: () => go('#/termin/' + ev.id) });
+          });
+        });
+      }
+    });
+  }
+  /** Im Spiel-Termin: gespeicherten Plan wählen oder neu erstellen */
+  function pickGamePlanFor(ev) {
+    const gs = state.gamePlans.slice().sort((a, b) => b.updatedAt - a.updatedAt);
+    openSheet({
+      title: 'Game-Day-Plan für ' + fmtDateShort(ev.date),
+      tall: gs.length > 3,
+      body: '<div class="menu-list"><button class="menu-item" type="button" data-gd-new>' + icon('blocks') + '<span>Neuen Plan erstellen<small>Im Game-Day-Baukasten – „Für Termin festlegen“ übernimmt ihn direkt</small></span></button></div>' +
+        '<p class="sheet-sub">Meine Game-Day-Pläne</p>' +
+        (gs.length ? '<div class="menu-list">' + gs.map((g) => '<button class="menu-item" type="button" data-gd-pick="' + g.id + '">' + icon('goal') + '<span>' + esc(g.title) +
+          '<small>' + esc([g.opponent ? 'gegen ' + g.opponent : '', gdCounts(g)].filter(Boolean).join(' · ')) + '</small></span></button>').join('') + '</div>'
+          : '<p class="small muted">Noch keine gespeicherten Pläne. Erstelle einen im Playbook unter „Game Day“.</p>'),
+      onMount(el) {
+        el.addEventListener('click', (e) => {
+          if (e.target.closest('[data-gd-new]')) { closeSheet(() => go('#/gameday/neu?ev=' + ev.id)); return; }
+          const b = e.target.closest('[data-gd-pick]');
+          if (!b) return;
+          const g = getGamePlan(b.getAttribute('data-gd-pick'));
+          if (!g) return;
+          closeSheet(async () => {
+            if (ev.game && !(await confirmDialog({ title: 'Plan ersetzen?', text: 'Der bisherige Game-Day-Plan „' + ev.game.title + '“ wird ersetzt.', ok: 'Ersetzen' }))) return;
+            setEventGame(ev, g);
+            toast('Game-Day-Plan eingetragen – alle im Team sehen ihn jetzt.');
+          });
+        });
+      }
+    });
   }
 
   const evWhen = (e) => fmtDateLong(e.date) + (e.time ? ' · ' + e.time + '–' + evEnd(e) : '');
@@ -4007,6 +4362,8 @@
       plan,
       planBy: str(d.planBy, 60),
       rsvp,
+      game: (() => { try { return typeof d.gameJson === 'string' && d.gameJson ? normalizeGamePlan(JSON.parse(d.gameJson)) : null; } catch (e) { return null; } })(),
+      gameBy: str(d.gameBy, 60),
       coaches: (Array.isArray(d.coaches) ? d.coaches : []).filter((c) => c && isId(c.id)).slice(0, 12).map((c) => ({ id: c.id, name: str(c.name, 60) })),
       seriesId: isId(d.seriesId) ? d.seriesId : '',
       seriesInfo: str(d.seriesInfo, 120),
@@ -4085,6 +4442,7 @@
     state.customDrills = [];
     state.customPlays = [];
     state.trainings = [];
+    state.gamePlans = [];
     state.favorites = [];
     state.favPlays = [];
     state.draft = null;
@@ -4150,7 +4508,9 @@
       const db = cloud.driver.db;
       const u = cloud.user.uid;
       Object.keys(PRIV_KINDS).forEach((kind) => {
-        ownSubs.push(db.watchCol('users/' + u + '/' + kind, null, (docs) => onPrivSnap(kind, docs), subError));
+        // optional: Fehlen dafür noch die Regeln, bleibt es auf dem Gerät – ohne Fehlermeldung
+        const onErr = PRIV_KINDS[kind].optional ? (e) => console.warn('Profil-Sync ' + kind + ' (Regeln?):', e) : subError;
+        ownSubs.push(db.watchCol('users/' + u + '/' + kind, null, (docs) => onPrivSnap(kind, docs), onErr));
       });
       if (cloud.profile && cloud.profile.activeTeam !== cloud.teamId) attachTeam(cloud.profile.activeTeam);
       if (was === false) toast('Dein Profil ist freigeschaltet.');
@@ -4289,15 +4649,20 @@
         if (prev.get(x.id) === json) return;
         prev.set(x.id, json);
         changed = true;
-        db.set(base + kind + '/' + x.id, { data: json, updatedAt: x.updatedAt || Date.now() }).catch(writeError);
-        if (kind !== 'trainings') updateSharedCopy(kind, x, json);
+        db.set(base + kind + '/' + x.id, { data: json, updatedAt: x.updatedAt || Date.now() }).catch((e) => {
+          // Nicht gespeichert: wieder als „nur auf dem Gerät“ führen, sonst gilt der Eintrag später als gelöscht
+          const cur = synced[kind];
+          if (cur && cur.get(x.id) === json) { cur.delete(x.id); updateMeta(kind); writeLocal(); }
+          if (K.optional) console.warn('Profil-Sync ' + kind + ':', e); else writeError(e);
+        });
+        if (!K.private) updateSharedCopy(kind, x, json);
       });
       Array.from(prev.keys()).forEach((id) => {
         if (seen.has(id)) return;
         prev.delete(id);
         changed = true;
-        db.del(base + kind + '/' + id).catch(writeError);
-        if (kind !== 'trainings') removeSharedCopy(kind, id);
+        db.del(base + kind + '/' + id).catch(K.optional ? (e) => console.warn(e) : writeError);
+        if (!K.private) removeSharedCopy(kind, id);
       });
       if (changed) { updateMeta(kind); metaChanged = true; }
     });
@@ -5302,7 +5667,7 @@
         : '<span class="att-mini"><b>' + ro.yes.length + '</b> dabei · ' + ro.no.length + ' nicht · ' + ro.open.length + ' offen</span>') +
       (mineIsResp ? '<span class="badge badge-custom">' + icon('flag') + 'Du leitest</span>' : resp ? '<span>' + icon('flag') + esc(firstName(resp)) + '</span>' : '') +
       (!mineIsResp && isEvCoach(ev) ? '<span class="badge badge-custom">' + icon('users') + 'Du coachst</span>' : '') +
-      (isGame(ev) ? (ev.plays.length ? '<span>' + icon('layers') + plural(ev.plays.length, 'Spielzug', 'Spielzüge') + '</span>' : '')
+      (isGame(ev) ? (ev.game ? '<span>' + icon('clipboard') + 'Game-Plan</span>' : ev.plays.length ? '<span>' + icon('layers') + plural(ev.plays.length, 'Spielzug', 'Spielzüge') + '</span>' : '')
         : ev.plan ? '<span>' + icon('clipboard') + 'Plan</span>' : '') + '</div></div>' +
       (ev.cancelled || past ? (mine ? '<span class="rsvp-state rs-' + mine.s + '">' + icon(mine.s === 'yes' ? 'check' : 'x') + '</span>' : '') : rsvpQuick(ev)) +
       '</article>';
@@ -5373,7 +5738,8 @@
     const resp = ev.responsibleId ? memberName(ev.responsibleId, ev.responsibleName) : '';
     if (resp) out.push('Verantwortlich: ' + resp);
     if (ev.note) out.push('', ev.note);
-    if (isGame(ev) && ev.plays.length) out.push('', 'Spielzüge: ' + ev.plays.map((x) => x.name).join(', '));
+    if (isGame(ev) && ev.game) out.push('', 'Game-Day-Plan: ' + ev.game.title);
+    if (isGame(ev) && ev.plays.length) out.push((ev.game ? '' : '\n') + 'Spielzüge: ' + ev.plays.map((x) => x.name).join(', '));
     out.push('', 'Bitte in der App an- oder abmelden: ' + appUrl() + '#/termin/' + ev.id);
     return out.join('\n');
   }
@@ -5536,6 +5902,19 @@
           });
         },
         'ev-edit': () => go('#/termin/' + ev.id + '/bearbeiten'),
+        'game-pick': () => pickGamePlanFor(ev),
+        'game-edit': () => go('#/gameday/' + ev.game.id + '/bearbeiten?ev=' + ev.id),
+        'game-share': () => shareText(ev.game.title, gameText(ev.game)),
+        'game-copy': () => {
+          const g = normalizeGamePlan(Object.assign({}, ev.game, { id: getGamePlan(ev.game.id) ? 'g' + uid() : ev.game.id, createdAt: Date.now(), updatedAt: Date.now() }));
+          state.gamePlans.push(g);
+          save();
+          toast('In „Meine Game-Day-Pläne“ gespeichert', { action: 'Öffnen', onAction: () => go('#/gameday/' + g.id) });
+        },
+        'game-clear': async () => {
+          const ok = await confirmDialog({ title: 'Game-Day-Plan entfernen?', text: 'Der Plan „' + ev.game.title + '“ wird aus diesem Spiel entfernt. In „Meine Game-Day-Pläne“ bleibt er erhalten.', ok: 'Entfernen', danger: true });
+          if (ok) setEventGame(ev, null);
+        },
         'game-plays': () => pickPlaysSheet(ev.plays.map((x) => x.id), (plays) => {
           cloud.driver.db.update(teamPath('events/' + ev.id), { plays, updatedAt: Date.now() }).catch(writeError);
           toast(plays.length ? plural(plays.length, 'Spielzug', 'Spielzüge') + ' fürs Spiel gespeichert' : 'Spielzüge entfernt');
@@ -5690,7 +6069,14 @@
       '<small class="k-training">Diese Person sieht den Trainingsvorschlag und legt den Plan fest.</small><small class="k-game">Diese Person organisiert das Spiel, z. B. Treffpunkt und Material.</small></label>' +
       '<fieldset class="field"><legend>Coaches</legend>' + coachChips(d.coaches.map((c) => c.id)) +
       '<small>Mehrere möglich – auch Spieler/innen.<span class="k-training"> Coaches, die zusagen, zählen beim Trainingsvorschlag auch als Spieler.</span></small></fieldset>' +
-      '<div class="field k-game"><span>Spielzüge aus dem Playbook</span><div id="ev-plays" class="ev-plays"></div>' +
+      '<label class="field k-game"><span>Game-Day-Plan</span><select name="gplan">' +
+      (ev && ev.game ? opt('__keep', 'Aktuellen Plan behalten: ' + ev.game.title, '__keep') : '') +
+      opt('', ev && ev.game ? 'Plan entfernen' : 'Kein Plan (nur Spielzüge)', ev && ev.game ? '__keep' : '') +
+      opt('__new', 'Neu erstellen (Game-Day-Baukasten)', '') +
+      (state.gamePlans.length ? '<optgroup label="Meine Game-Day-Pläne">' + state.gamePlans.slice().sort((a, b) => b.updatedAt - a.updatedAt)
+        .map((g) => opt('g:' + g.id, g.title + (g.opponent ? ' · ' + g.opponent : ''), '')).join('') + '</optgroup>' : '') +
+      '</select><small>Ein Game-Day-Plan bringt seine Spielzüge und Bausteine mit. Erstellen kannst du ihn auch im Playbook unter „Game Day“.</small></label>' +
+      '<div class="field k-game" id="ev-plays-field"><span>Spielzüge aus dem Playbook</span><div id="ev-plays" class="ev-plays"></div>' +
       '<div><button class="btn btn-sm" type="button" id="ev-plays-btn">' + icon('layers') + 'Spielzüge wählen</button></div>' +
       '<small>Alle im Team sehen die gewählten Spielzüge im Termin und können sie Schritt für Schritt anschauen.</small></div>' +
       '<label class="field"><span>Info fürs Team</span><textarea name="note" rows="3" maxlength="1000" placeholder="z. B. Bitte Helm und Handschuhe mitnehmen">' + esc(d.note) + '</textarea></label>' +
@@ -5769,6 +6155,10 @@
         });
         $('#ev-plays-btn', form).addEventListener('click', () => pickPlaysSheet(selPlays.map((x) => x.id), (plays) => { selPlays = plays; renderPlays(); }));
         renderPlays();
+        const gSelEl = form.elements.gplan;
+        const gToggle = () => { $('#ev-plays-field', form).hidden = !!gSelEl.value && gSelEl.value !== ''; };
+        gSelEl.addEventListener('change', gToggle);
+        gToggle();
         // Serie: Vorschau aller Daten; einzelne Daten (z. B. Ferien) lassen sich abwählen
         const excluded = new Set();
         let wdTouched = false;
@@ -5860,6 +6250,14 @@
           };
           // Trainingsplan: null = nicht ändern, '' = kein fester Plan, sonst JSON
           const planSel = game ? (ev ? '__keep' : '') : String(fd.get('plan') || '');
+          // Spiel: Game-Day-Plan (null = nicht ändern)
+          const gSel = game ? String(fd.get('gplan') || '') : (ev && ev.game ? '' : '__keep');
+          const gNew = game && gSel === '__new';
+          let gPlan = null;
+          if (gSel.indexOf('g:') === 0) gPlan = getGamePlan(gSel.slice(2));
+          if (gPlan) Object.assign(data, { gameJson: JSON.stringify(gPlan), gameBy: myName(), plays: playsOfPlan(gPlan) });
+          else if (gSel === '' && ev && ev.game) Object.assign(data, { gameJson: '', gameBy: '' });
+          else if (gSel === '__keep' && ev && ev.game) data.plays = ev.plays;
           const buildNew = planSel === '__new';
           let planJson = buildNew || planSel === '__keep' ? null : '';
           if (planSel.indexOf('t:') === 0) {
@@ -5883,7 +6281,8 @@
             if (buildNew) {
               go('#/termin/' + ev.id, true);
               openEventBuilder(Object.assign({}, ev, data), { items: [] });
-            } else afterSaveNavigate('#/termin/' + ev.id);
+            } else if (gNew) go('#/gameday/neu?ev=' + ev.id, true);
+            else afterSaveNavigate('#/termin/' + ev.id);
             return;
           }
           const n = dates.length;
@@ -5901,6 +6300,7 @@
           });
           db.batch(ops).catch(writeError);
           toast(n > 1 ? n + ' Termine angesetzt' + (planJson ? ' – Plan beim ersten' : '') : KINDS[kind].label + ' angesetzt');
+          if (gNew) { go('#/gameday/neu?ev=' + firstId, true); return; }
           go(n > 1 && !buildNew ? '#/team' : '#/termin/' + firstId, true);
           if (buildNew) openEventBuilder(Object.assign({ id: firstId }, data, { date: dates[0] }), { items: [] });
         });
