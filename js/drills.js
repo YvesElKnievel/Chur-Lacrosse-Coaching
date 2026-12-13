@@ -210,6 +210,36 @@ window.CL_DRILLS = [
     video: '',
     search: 'lacrosse sharks and minnows'
   },
+  {
+    id: 'wu-weave',
+    name: 'Dreier-Weave (3-Man Weave)',
+    positions: ['alle'],
+    category: 'warmup',
+    duration: 10,
+    level: 'alle',
+    minPlayers: 3,
+    needsGoalie: false,
+    equipment: ['Bälle', 'Hütchen'],
+    summary: 'Drei Spieler laufen in Flechtform übers Feld und passen sich dabei den Ball zu: Passen und Fangen im vollen Lauf, Orientierung und Timing.',
+    setup: 'Drei Reihen nebeneinander an der Grundlinie, ca. 10 m Abstand. Der Ball liegt bei der mittleren Reihe. Laufstrecke: bis zur Mittellinie oder über das ganze Feld.',
+    steps: [
+      'Der mittlere Spieler passt zum rechten Spieler und läuft danach hinter ihm vorbei nach aussen.',
+      'Der Fänger zieht in die Mitte, passt zum linken Spieler und läuft ebenfalls hinter ihm vorbei.',
+      'So geht es weiter: Wer passt, läuft hinter dem Fänger durch – es entsteht ein Zopfmuster.',
+      'Am Ende der Strecke Abschluss aufs Tor oder auf ein Ziel, dann startet die nächste Dreiergruppe.'
+    ],
+    coaching: [
+      'Den Pass vor den Läufer spielen, nicht auf ihn.',
+      'Stock hoch als Ziel, Schultern zum Passgeber öffnen.',
+      'Das Tempo erst steigern, wenn die Pässe sitzen.'
+    ],
+    variations: [
+      'Nur mit der schwachen Hand.',
+      'Mit Abschluss gegen einen Goalie am Ende der Strecke.'
+    ],
+    video: '',
+    search: 'lacrosse 3 man weave drill'
+  },
 
   /* ============================== STOCKTECHNIK ============================== */
   {
@@ -425,6 +455,156 @@ window.CL_DRILLS = [
     ],
     video: '',
     search: 'lacrosse scoop ground balls on the run'
+  },
+  {
+    id: 'st-hot-potato',
+    name: 'Hot Potato (Quick Sticks im Kreis)',
+    positions: ['alle'],
+    category: 'stick',
+    duration: 8,
+    level: 'alle',
+    minPlayers: 4,
+    needsGoalie: false,
+    equipment: ['Bälle'],
+    summary: 'Der Ball darf nie zur Ruhe kommen: im Kreis direkt weiterspielen, ohne zu cradlen. Trainiert weiche Hände und schnelle Pässe.',
+    setup: 'Gruppen von 4–6 Spielern im Kreis, ca. 6–8 m Abstand. Ein Ball pro Gruppe.',
+    steps: [
+      'Der Ball wird direkt aus dem Fangen weitergespielt (Quick Stick), ohne Cradle.',
+      'Zuerst in fester Reihenfolge, dann frei mit Ansage des Namens.',
+      'Fällt der Ball zu Boden, wird er aufgenommen und es geht weiter. Die Gruppe zählt ihre Pässe ohne Fehler.',
+      'Ab der zweiten Runde kommt ein zweiter Ball dazu.'
+    ],
+    coaching: [
+      'Den Stockkopf zum Passgeber drehen, bevor der Ball kommt.',
+      'Handgelenke locker, die obere Hand führt.',
+      'Der Blick geht schon zum nächsten Mitspieler, während der Ball unterwegs ist.'
+    ],
+    variations: [
+      'Wettkampf: Welche Gruppe schafft zuerst 30 Pässe ohne Fehler?',
+      'Nur mit der schwachen Hand.'
+    ],
+    video: '',
+    search: 'lacrosse quick stick drill'
+  },
+  {
+    id: 'st-zigzag',
+    name: 'Zickzack-Passen im Lauf',
+    positions: ['alle'],
+    category: 'stick',
+    duration: 10,
+    level: 'alle',
+    minPlayers: 6,
+    needsGoalie: false,
+    equipment: ['Bälle', 'Hütchen'],
+    summary: 'Zwei Reihen laufen versetzt nebeneinander übers Feld und passen den Ball im Zickzack nach vorne. Passen in der Bewegung über kurze und mittlere Distanz.',
+    setup: 'Zwei Reihen mit je 3–5 Spielern, 8–10 m auseinander und versetzt aufgestellt. Ein Ball beim ersten Spieler.',
+    steps: [
+      'Alle laufen locker in dieselbe Richtung. Der Ball wandert im Zickzack von Reihe zu Reihe nach vorne.',
+      'Kommt der Ball beim letzten Spieler an, wird er auf demselben Weg zurückgespielt.',
+      'Danach umdrehen und mit der anderen Hand zurück.',
+      'Steigerung: höheres Lauftempo und kürzere Ballkontakte.'
+    ],
+    coaching: [
+      'Den Mitspieler vor seinem Körper anspielen, in die Laufrichtung.',
+      'Oberkörper zum Passgeber drehen, die Füsse laufen weiter.',
+      'Laut rufen, bevor der Pass kommt.'
+    ],
+    variations: [
+      'Wettrennen zweier Gruppen über eine Feldlänge.',
+      'Ein Verteidiger läuft mit und versucht, Pässe abzufangen.'
+    ],
+    video: '',
+    search: 'lacrosse zig zag passing drill'
+  },
+  {
+    id: 'st-over-shoulder',
+    name: 'Fangen über die Schulter',
+    positions: ['alle'],
+    category: 'stick',
+    duration: 10,
+    level: 'alle',
+    minPlayers: 2,
+    needsGoalie: false,
+    equipment: ['Bälle', 'Hütchen'],
+    summary: 'Fangen im Lauf weg vom Passgeber – wie beim Cut zum Tor oder beim Fast Break. Der Ball kommt von hinten über die Schulter.',
+    setup: 'Der Passgeber steht an einem Hütchen, der Läufer startet 3 m daneben. Laufweg ca. 15 m geradeaus, weg vom Passgeber.',
+    steps: [
+      'Der Läufer startet auf Signal geradeaus, den Stock auf der Seite des Passgebers hoch.',
+      'Nach 5–8 m spielt der Passgeber einen weichen Pass vor den Läufer.',
+      'Der Läufer fängt ohne abzubremsen, cradelt kurz und spielt zurück.',
+      'Danach die Seite wechseln (andere Hand).'
+    ],
+    coaching: [
+      'Kopf drehen und den Ball beobachten, der Stock bleibt als Ziel stehen.',
+      'Weich fangen: Den Stock beim Fangen leicht mit dem Ball zurückgeben.',
+      'Nicht abbremsen – der Pass muss in den Lauf kommen.'
+    ],
+    variations: [
+      'Mit Cut zum Tor und Abschluss.',
+      'Diagonaler Laufweg, der Pass kommt über die Gegenseite.'
+    ],
+    video: '',
+    search: 'lacrosse over the shoulder catch drill'
+  },
+  {
+    id: 'st-weak-hand',
+    name: 'Schwache-Hand-Challenge',
+    positions: ['alle'],
+    category: 'stick',
+    duration: 10,
+    level: 'alle',
+    minPlayers: 2,
+    needsGoalie: false,
+    equipment: ['Bälle', 'Hütchen'],
+    summary: 'Ein Wettkampf, bei dem nur die schwache Hand zählt: Passen, Fangen, Ground Balls und Schüsse. Wer mit beiden Händen spielt, ist viel schwerer zu verteidigen.',
+    setup: 'Paare mit einem Ball, 10 m Abstand. Vier Stationen mit Hütchen markiert.',
+    steps: [
+      'Station 1: 20 Pässe mit der schwachen Hand, jeder Fehler kostet einen Punkt.',
+      'Station 2: Ground Ball aufnehmen und sofort mit der schwachen Hand passen.',
+      'Station 3: Cradle-Slalom durch die Hütchen, nur mit der schwachen Hand.',
+      'Station 4: Schüsse mit der schwachen Hand auf ein Ziel oder ins Tor.'
+    ],
+    coaching: [
+      'Die obere Hand nah am Stockkopf, die untere Hand führt das Stockende.',
+      'Lieber langsam und sauber als schnell und ungenau.',
+      'Fortschritte notieren: Wer verbessert sich von Woche zu Woche?'
+    ],
+    variations: [
+      'Als Hausaufgabe mit der Wall-Ball-Routine kombinieren.',
+      'Im Abschlussspiel zählt ein Tor mit der schwachen Hand doppelt.'
+    ],
+    video: '',
+    search: 'lacrosse off hand drills'
+  },
+  {
+    id: 'st-gb-2v2',
+    name: 'Ground Balls 2 gegen 2',
+    positions: ['attack', 'defense'],
+    category: 'technik',
+    duration: 10,
+    level: 'alle',
+    minPlayers: 4,
+    needsGoalie: false,
+    equipment: ['Bälle'],
+    summary: 'Zwei gegen zwei um einen losen Ball: Wer ihn erobert, muss den Partner anspielen, bevor es einen Punkt gibt. Trainiert Ground Balls, Box-Out und den ersten Pass unter Druck.',
+    setup: 'Zwei Teams mit je 2 Spielern stehen nebeneinander an einer Linie. Der Coach steht 10 m davor mit Bällen.',
+    steps: [
+      'Der Coach rollt den Ball ins Feld, alle vier gehen auf den Ball.',
+      'Wer den Ball erobert, spielt ihn zum Partner. Erst ein gefangener Pass gibt einen Punkt.',
+      'Das andere Team versucht sofort, den Ball zurückzuholen.',
+      'Nach 20–30 Sekunden oder einem Punkt kommt die nächste Gruppe.'
+    ],
+    coaching: [
+      'Den Gegner mit dem Körper vom Ball wegschieben (Box-Out), dann aufnehmen.',
+      'Durch den Ball laufen, nicht davor abbremsen.',
+      'Nach dem Aufnehmen: Kopf hoch, „Ball!“ rufen, sicherer Pass.'
+    ],
+    variations: [
+      '3 gegen 3 mit Abschluss auf ein Tor.',
+      'Den Ball werfen statt rollen – die Abpraller werden unberechenbarer.'
+    ],
+    video: '',
+    search: 'lacrosse 2v2 ground ball drill'
   },
 
   /* ============================== ATTACK ============================== */
@@ -732,6 +912,186 @@ window.CL_DRILLS = [
     video: '',
     search: 'lacrosse catch and shoot drill'
   },
+  {
+    id: 'at-question-mark',
+    name: 'Fragezeichen-Dodge von X',
+    positions: ['attack'],
+    category: 'technik',
+    duration: 10,
+    level: 'fortgeschritten',
+    minPlayers: 2,
+    needsGoalie: true,
+    equipment: ['Bälle', 'Tor', 'Hütchen'],
+    summary: 'Der Angreifer startet hinter dem Tor, läuft um ein Hütchen auf Höhe der Torlinie und zieht dann nach oben zum Tor. Der Laufweg sieht aus wie ein Fragezeichen.',
+    setup: 'Reihe hinter dem Tor (X). Ein Hütchen etwa 5 m seitlich vom Tor auf Höhe der Torlinie. Goalie im Tor.',
+    steps: [
+      'Der Angreifer cradelt von X Richtung Hütchen, als wolle er hinter dem Tor bleiben.',
+      'Am Hütchen dreht er hart nach oben und zieht über die verlängerte Torlinie Richtung Tor.',
+      'Schuss aus kurzer Distanz oder Pass zu einem Mitspieler an der Crease.',
+      'Danach von der anderen Torseite mit der anderen Hand.'
+    ],
+    coaching: [
+      'Den Stock auf der Aussenseite schützen, weg vom Verteidiger.',
+      'Der erste Schritt nach oben entscheidet: explosiv und mit der Schulter voraus.',
+      'Erst schiessen, wenn man oberhalb der Torlinie ist – sonst ist der Winkel zu spitz.'
+    ],
+    variations: [
+      'Zuerst mit einem passiven, dann mit einem aktiven Verteidiger.',
+      'Mit Crease-Slide: Der Angreifer entscheidet, ob er schiesst oder abspielt.'
+    ],
+    video: '',
+    search: 'lacrosse question mark dodge'
+  },
+  {
+    id: 'at-gauntlet',
+    name: 'Gauntlet (Ball schützen in der Gasse)',
+    positions: ['alle'],
+    category: 'technik',
+    duration: 8,
+    level: 'alle',
+    minPlayers: 6,
+    needsGoalie: false,
+    equipment: ['Bälle', 'Hütchen'],
+    summary: 'Ein Spieler cradelt durch eine Gasse von Mitspielern, die kontrollierte Stockchecks setzen. So lernt man, den Ball unter Druck zu schützen.',
+    setup: 'Zwei Reihen mit je 3–4 Spielern bilden eine Gasse, ca. 3 m breit und 15 m lang. Die Spieler stehen versetzt.',
+    steps: [
+      'Ein Spieler läuft mit Ball durch die Gasse.',
+      'Die Spieler in der Gasse setzen leichte Checks auf Stock und Handschuhe (Poke, Slap) – nie auf Kopf oder Körper.',
+      'Am Ende der Gasse: Pass zum nächsten Läufer oder Abschluss aufs Tor.',
+      'Nach jeder Runde tauscht der Läufer mit einem Spieler aus der Gasse.'
+    ],
+    coaching: [
+      'Stock nah am Körper, der Ellbogen schützt den Stockkopf.',
+      'Die Schulter zwischen Gegner und Stock bringen.',
+      'Kopf hoch – das Ziel am Ende der Gasse sehen.'
+    ],
+    variations: [
+      'Mit einem Ground Ball zu Beginn der Gasse.',
+      'Die Gasse enger machen oder etwas mehr Druck erlauben.'
+    ],
+    video: '',
+    search: 'lacrosse gauntlet drill'
+  },
+  {
+    id: 'at-1v1-gle',
+    name: '1 gegen 1 vom Wing (Torlinie)',
+    positions: ['attack', 'defense'],
+    category: 'technik',
+    duration: 12,
+    level: 'alle',
+    minPlayers: 3,
+    needsGoalie: true,
+    equipment: ['Bälle', 'Tor', 'Hütchen'],
+    summary: 'Angreifer und Verteidiger spielen 1 gegen 1 von der Seite auf Höhe der Torlinie. Der Angreifer will nach oben vors Tor, der Verteidiger drängt ihn nach hinten weg.',
+    setup: 'Je eine Reihe Angreifer und Verteidiger seitlich vom Tor, ca. 12 m entfernt auf Höhe der Torlinie. Der Coach steht mit Bällen hinter dem Tor.',
+    steps: [
+      'Der Coach passt zum Angreifer, der Verteidiger startet von der Torseite auf ihn zu.',
+      'Der Angreifer hat 10 Sekunden für einen Schuss.',
+      'Der Verteidiger zwingt ihn unter die Torlinie und hält ihn vom Tor weg.',
+      'Nach Schuss oder Ballgewinn tauschen die Rollen.'
+    ],
+    coaching: [
+      'Angreifer: Tempo- und Richtungswechsel, nach oben vors Tor ziehen.',
+      'Verteidiger: oberer Fuss vorne, die Hüfte zwischen Angreifer und Tor.',
+      'Der Goalie ruft die Position des Balls.'
+    ],
+    variations: [
+      'Mit einem Crease-Angreifer: 2 gegen 1 mit Slide.',
+      'Start von der anderen Seite (andere Hand).'
+    ],
+    video: '',
+    search: 'lacrosse 1v1 from goal line extended'
+  },
+  {
+    id: 'at-shoot-pressure',
+    name: 'Schuss unter Druck',
+    positions: ['attack'],
+    category: 'technik',
+    duration: 10,
+    level: 'fortgeschritten',
+    minPlayers: 3,
+    needsGoalie: true,
+    equipment: ['Bälle', 'Tor'],
+    summary: 'Ein Verteidiger läuft hinterher und setzt leichte Checks, während der Angreifer zum Abschluss kommt. So wird der Schuss auch mit Gegnerkontakt sicher.',
+    setup: 'Der Angreifer startet ca. 15 m vor dem Tor, ein Verteidiger 2 m hinter ihm. Goalie im Tor.',
+    steps: [
+      'Der Angreifer bekommt den Ball und dodged Richtung Tor.',
+      'Der Verteidiger verfolgt ihn und setzt kontrollierte Checks auf den Stock.',
+      'Der Angreifer schiesst, sobald er frei ist – möglichst aus 8–10 m.',
+      'Danach Rollentausch, abwechselnd von links und rechts.'
+    ],
+    coaching: [
+      'Den Stock beim Laufen hinter dem Körper schützen, erst zum Schuss hochnehmen.',
+      'Kurze, schnelle Ausholbewegung statt grossem Schwung.',
+      'Das Ziel vor dem Schuss wählen: hohe oder tiefe Ecke.'
+    ],
+    variations: [
+      'Der Verteidiger startet seitlich und versucht, den Weg abzuschneiden.',
+      'Abschluss je nach Situation über- oder unterhand.'
+    ],
+    video: '',
+    search: 'lacrosse shooting under pressure drill'
+  },
+  {
+    id: 'at-bounce-shot',
+    name: 'Aufsetzer schiessen (Bounce Shots)',
+    positions: ['attack'],
+    category: 'technik',
+    duration: 10,
+    level: 'alle',
+    minPlayers: 2,
+    needsGoalie: true,
+    equipment: ['Bälle', 'Tor', 'Hütchen'],
+    summary: 'Der Ball springt kurz vor dem Goalie auf und ist dadurch schwer zu halten. Trainiert den gezielten Aufsetzer aus verschiedenen Positionen.',
+    setup: 'Zwei Reihen oben links und rechts, ca. 12 m vor dem Tor. Hütchen markieren den Aufsetzpunkt etwa 1–2 m vor dem Tor.',
+    steps: [
+      'Pass zum Schützen, der den Ball in der Bewegung fängt.',
+      'Schuss nach unten, sodass der Ball beim Hütchen aufspringt.',
+      'Zuerst ins lange Eck, dann ins kurze Eck.',
+      'Danach im Wechsel: tief antäuschen und hoch schiessen.'
+    ],
+    coaching: [
+      'Oberkörper über den Ball, den Stock beim Abschluss nach unten durchziehen.',
+      'Nah am Tor aufsetzen – zu früh aufgesetzt wird der Ball langsam.',
+      'Hoch und tief abwechseln macht den Goalie unsicher.'
+    ],
+    variations: [
+      'Auf nassem Rasen: Der Ball springt flacher und schneller.',
+      'Punktespiel: Ein Aufsetzer ins Eck gibt 2 Punkte.'
+    ],
+    video: '',
+    search: 'lacrosse bounce shot'
+  },
+  {
+    id: 'at-fakes',
+    name: 'Täuschen und Schiessen (Fakes)',
+    positions: ['attack'],
+    category: 'technik',
+    duration: 10,
+    level: 'alle',
+    minPlayers: 2,
+    needsGoalie: true,
+    equipment: ['Bälle', 'Tor'],
+    summary: 'Mit einer Schusstäuschung den Goalie bewegen und dann in die freie Ecke schiessen. Die wichtigsten Fakes für den Abschluss nah am Tor.',
+    setup: 'Reihe ca. 8 m vor dem Tor, leicht seitlich. Ein Passgeber hinter dem Tor, Goalie im Tor.',
+    steps: [
+      'Der Passgeber spielt zum Angreifer, der Richtung Tor schneidet.',
+      'Fake 1: hoch antäuschen, tief schiessen.',
+      'Fake 2: auf der Stockseite antäuschen, auf die andere Seite wechseln und abschliessen.',
+      'Fake 3 für Fortgeschrittene: Schuss antäuschen und um den Goalie herum spielen.'
+    ],
+    coaching: [
+      'Der Fake muss echt aussehen: Kopf, Schultern und Stock gehen mit.',
+      'Nach dem Fake schnell abschliessen, sonst ist der Goalie wieder da.',
+      'Ein guter Fake reicht – zu viele Fakes kosten Zeit.'
+    ],
+    variations: [
+      'Mit einem Verteidiger, der hinterherläuft.',
+      'Punktespiel gegen den Goalie.'
+    ],
+    video: '',
+    search: 'lacrosse inside finishing fakes'
+  },
 
   /* ============================== DEFENSE ============================== */
   {
@@ -1004,6 +1364,156 @@ window.CL_DRILLS = [
     video: '',
     search: 'lacrosse defensive communication drill'
   },
+  {
+    id: 'df-zigzag',
+    name: 'Zickzack 1 gegen 1 (Fussarbeit)',
+    positions: ['defense'],
+    category: 'technik',
+    duration: 10,
+    level: 'einsteiger',
+    minPlayers: 2,
+    needsGoalie: false,
+    equipment: ['Hütchen', 'Bälle'],
+    summary: 'Der Angreifer cradelt im Zickzack übers Feld, der Verteidiger begleitet ihn rückwärts und seitwärts. Der Klassiker für saubere Fussarbeit in der Verteidigung.',
+    setup: 'Ein Korridor von ca. 10 m Breite und 30 m Länge, mit Hütchen markiert. Paare aus einem Angreifer und einem Verteidiger.',
+    steps: [
+      'Der Angreifer läuft in halbem Tempo im Zickzack von einer Seite des Korridors zur anderen.',
+      'Der Verteidiger bleibt vor ihm und öffnet bei jedem Richtungswechsel die Hüfte (Drop Step).',
+      'Runde 1 ohne Stock (Hände auf dem Rücken), Runde 2 mit Stock und Poke-Checks auf die Handschuhe.',
+      'Am Ende des Korridors tauschen die Rollen.'
+    ],
+    coaching: [
+      'Tiefer Schwerpunkt, die Füsse nie überkreuzen.',
+      'Die Hüfte zeigt in die Richtung, in die der Angreifer läuft.',
+      'Abstand eine Stocklänge, der Stock zeigt auf die Hände des Gegners.'
+    ],
+    variations: [
+      'Volles Tempo: Der Angreifer versucht, am Verteidiger vorbeizukommen.',
+      'Am Ende des Korridors ein 1 gegen 1 aufs Tor.'
+    ],
+    video: '',
+    search: 'lacrosse zig zag defense drill'
+  },
+  {
+    id: 'df-double',
+    name: 'Doppeln (Double Team)',
+    positions: ['defense'],
+    category: 'technik',
+    duration: 12,
+    level: 'fortgeschritten',
+    minPlayers: 6,
+    needsGoalie: false,
+    equipment: ['Bälle', 'Hütchen'],
+    summary: 'Zwei Verteidiger stellen den Ballträger in der Ecke oder an der Seitenlinie. Trainiert Timing und Winkel beim Doppeln und die Rotation dahinter.',
+    setup: 'Ein Angreifer mit Ball hinter dem Tor oder an der Seitenlinie, zwei weitere Angreifer anspielbar. Drei Verteidiger.',
+    steps: [
+      'Der Verteidiger am Ball drängt den Angreifer Richtung Ecke oder Seitenlinie.',
+      'Auf „Double!“ kommt der zweite Verteidiger aus dem toten Winkel des Ballträgers dazu.',
+      'Beide schliessen den Ballträger mit hohen Stöcken ein und versuchen, den Ball herauszuchecken.',
+      'Der dritte Verteidiger steht zwischen den beiden freien Angreifern und versucht, den Pass abzufangen.'
+    ],
+    coaching: [
+      'Doppeln, wenn der Ballträger zur Linie läuft oder den Kopf unten hat.',
+      'Stöcke hoch in die Passwege, nicht wild schlagen.',
+      'Wer doppelt, ruft es laut. Die anderen rotieren sofort.'
+    ],
+    variations: [
+      'Zeitlimit: Der Angreifer hat 5 Sekunden, um sich zu befreien.',
+      'Im 6 gegen 6 nur auf Signal des Coaches doppeln.'
+    ],
+    video: '',
+    search: 'lacrosse double team drill'
+  },
+  {
+    id: 'df-picks',
+    name: 'Picks verteidigen (Switch)',
+    positions: ['defense'],
+    category: 'technik',
+    duration: 12,
+    level: 'fortgeschritten',
+    minPlayers: 4,
+    needsGoalie: false,
+    equipment: ['Bälle', 'Tor'],
+    summary: 'Zwei Angreifer spielen Pick & Roll gegen zwei Verteidiger. Die Verteidiger lernen, Blocks anzusagen und zu entscheiden: Gegenspieler tauschen (Switch) oder über den Block gehen.',
+    setup: 'Zwei Angreifer ca. 15 m vor dem Tor, zwei Verteidiger. Ein Goalie im Tor, wenn möglich.',
+    steps: [
+      'Der Angreifer ohne Ball stellt dem Verteidiger des Ballträgers einen Block.',
+      'Der Verteidiger des Blockstellers ruft laut: „Pick links!“ oder „Pick rechts!“.',
+      'Variante A (Switch): Die Verteidiger tauschen die Gegenspieler. Variante B: Der Verteidiger des Ballträgers geht über den Block, der Kollege hilft kurz aus.',
+      'Die Angreifer spielen bis zum Schuss oder Ballverlust, dann tauschen die Rollen.'
+    ],
+    coaching: [
+      'Wer den Block sieht, sagt ihn an – früh und laut.',
+      'Beim Switch Körper an Körper übergeben, niemand darf frei werden.',
+      'Nicht hinter den Block geraten: Stock und Körper vor den Blocksteller bringen.'
+    ],
+    variations: [
+      'Mit Picks hinter dem Tor.',
+      '3 gegen 3 mit Pick und Pass zum dritten Angreifer.'
+    ],
+    video: '',
+    search: 'lacrosse defending picks drill'
+  },
+  {
+    id: 'df-lanes',
+    name: 'Passwege zustellen (Abfangen)',
+    positions: ['defense'],
+    category: 'technik',
+    duration: 10,
+    level: 'alle',
+    minPlayers: 4,
+    needsGoalie: false,
+    equipment: ['Bälle', 'Hütchen'],
+    summary: 'Drei Angreifer passen sich den Ball zu, ein bis zwei Verteidiger versuchen mit dem Stock die Passwege zu schliessen und Pässe abzufangen.',
+    setup: 'Ein Quadrat von ca. 12 x 12 m. Drei Angreifer an den Ecken, ein Verteidiger in der Mitte.',
+    steps: [
+      'Die Angreifer passen sich den Ball zu, Cradeln ist auf 2 Sekunden begrenzt.',
+      'Der Verteidiger bewegt sich zwischen Ball und wahrscheinlichem Passziel, Stock hoch.',
+      'Fängt oder lenkt der Verteidiger einen Pass ab, tauscht er mit dem Passgeber.',
+      'Steigerung: zwei Verteidiger gegen vier Angreifer.'
+    ],
+    coaching: [
+      'Stock hoch und breit – der Stock ist die längste Waffe des Verteidigers.',
+      'Die Augen des Passgebers lesen.',
+      'Kurze, schnelle Schritte statt Sprünge.'
+    ],
+    variations: [
+      'Nur Quick Sticks erlaubt – das trainiert gleichzeitig die Angreifer.',
+      'Langstock und Kurzstock im Vergleich: Wer fängt mehr Pässe ab?'
+    ],
+    video: '',
+    search: 'lacrosse defense interception drill'
+  },
+  {
+    id: 'df-clear-4v3',
+    name: 'Clear 4 gegen 3 (mit Goalie)',
+    positions: ['defense', 'goalie'],
+    category: 'team',
+    duration: 12,
+    level: 'alle',
+    minPlayers: 7,
+    needsGoalie: true,
+    equipment: ['Bälle', 'Tor', 'Hütchen'],
+    summary: 'Der Goalie und drei Verteidiger bringen den Ball gegen drei Rider über eine Linie. Mit einem Spieler mehr gilt: Ball bewegen, bis jemand frei ist.',
+    setup: 'Eine Spielhälfte. Goalie im Tor, drei Verteidiger, drei Angreifer als Rider. Ziellinie: Mittellinie oder eine Hütchenlinie.',
+    steps: [
+      'Der Coach schiesst aufs Tor oder rollt den Ball zum Goalie. Auf „Break!“ laufen die Verteidiger breit auseinander.',
+      'Die Rider versuchen, die Passwege zuzustellen und den Ball zurückzuholen.',
+      'Wer frei ist, ruft und bekommt den Ball.',
+      'Punkt für die Verteidigung, wenn der Ball über die Ziellinie kommt. Punkt für die Rider bei Ballgewinn.'
+    ],
+    coaching: [
+      'Breit stehen und die Seitenlinien nutzen.',
+      'Der Goalie ist der vierte Spieler: zurückspielen ist erlaubt und oft klug.',
+      'Kein Querpass vor dem eigenen Tor.'
+    ],
+    variations: [
+      '5 gegen 4 mit je einem Mittelfeldspieler mehr.',
+      'Mit Zeitlimit wie im Spiel.'
+    ],
+    video: '',
+    search: 'lacrosse 4v3 clearing drill'
+  },
 
   /* ============================== GOALIE ============================== */
   {
@@ -1275,6 +1785,156 @@ window.CL_DRILLS = [
     ],
     video: '',
     search: 'lacrosse goalie wall ball'
+  },
+  {
+    id: 'gk-pipe',
+    name: 'Pfosten zu Pfosten (Pipe to Pipe)',
+    positions: ['goalie'],
+    category: 'technik',
+    duration: 8,
+    level: 'alle',
+    minPlayers: 2,
+    needsGoalie: true,
+    equipment: ['Bälle', 'Tor'],
+    summary: 'Der Goalie bewegt sich schnell zwischen den Pfosten im Bogen und hält danach einen Schuss. Trainiert die Fussarbeit, wenn der Ball hinter dem Tor die Seite wechselt.',
+    setup: 'Goalie im Tor. Ein Passgeber hinter dem Tor (X), ein Schütze seitlich oder oben.',
+    steps: [
+      'Der Goalie tippt den linken Pfosten an, dann den rechten – mit kurzen, schnellen Schritten im Bogen.',
+      'Auf Signal geht der Ball von X zum Schützen. Der Goalie dreht mit, findet seine Position und hält den Schuss.',
+      'Zehn Wiederholungen, dann die Seite wechseln.',
+      'Steigerung: Der Schütze schiesst sofort nach dem Fangen.'
+    ],
+    coaching: [
+      'Nie mit dem Rücken zum Ball drehen – der Kopf führt die Bewegung.',
+      'Kurze Schritte, Gewicht auf den Fussballen.',
+      'Am Pfosten das Tor abdichten: Stock und Körper nah am Pfosten.'
+    ],
+    variations: [
+      'Pass von hinten auf die Crease statt eines Schusses von aussen.',
+      'Ohne Ball als Aufwärmen mit Zeitmessung.'
+    ],
+    video: '',
+    search: 'lacrosse goalie pipe to pipe'
+  },
+  {
+    id: 'gk-juggling',
+    name: 'Jonglieren & Hand-Auge-Koordination',
+    positions: ['goalie'],
+    category: 'warmup',
+    duration: 8,
+    level: 'alle',
+    minPlayers: 1,
+    needsGoalie: false,
+    equipment: ['Tennisbälle'],
+    summary: 'Jonglieren und Fangübungen mit Tennisbällen schulen Reaktion und Hand-Auge-Koordination – ideal zum Aufwärmen oder für zu Hause.',
+    setup: 'Zwei bis drei Tennisbälle, für die Varianten eine Wand.',
+    steps: [
+      'Zwei Bälle in einer Hand jonglieren, dann mit der anderen Hand.',
+      'Drei Bälle jonglieren – Einsteiger beginnen mit zwei Bällen und beiden Händen.',
+      'Ball an die Wand werfen und mit der anderen Hand fangen, den Abstand langsam verkürzen.',
+      'Ein Partner wirft zwei Bälle gleichzeitig, der Goalie fängt den Ball, den der Partner ansagt.'
+    ],
+    coaching: [
+      'Locker bleiben, die Augen auf dem höchsten Punkt des Balls.',
+      'Täglich wenige Minuten bringen mehr als selten lange.',
+      'Fortschritt messen: Wie viele Würfe ohne Fehler?'
+    ],
+    variations: [
+      'Auf einem Bein stehend.',
+      'Mit einem Reaktionsball, der unberechenbar springt.'
+    ],
+    video: '',
+    search: 'lacrosse goalie hand eye coordination'
+  },
+  {
+    id: 'gk-screens',
+    name: 'Schüsse durch Sichtblock (Screen)',
+    positions: ['goalie'],
+    category: 'technik',
+    duration: 10,
+    level: 'fortgeschritten',
+    minPlayers: 3,
+    needsGoalie: true,
+    equipment: ['Bälle', 'Tor'],
+    summary: 'Ein Spieler steht dem Goalie vor der Crease in der Sicht. Der Goalie lernt, am Sichtblock vorbeizuschauen und den Ball trotzdem früh zu erkennen.',
+    setup: 'Goalie im Tor, ein Spieler als Sichtblock 3–4 m vor dem Tor (ausserhalb der Crease), Schützen oben.',
+    steps: [
+      'Der Sichtblock bewegt sich leicht hin und her, ohne den Goalie zu berühren.',
+      'Die Schützen schiessen mit mittlerer Kraft aus 10–12 m.',
+      'Der Goalie sucht die Lücke neben dem Sichtblock und bleibt tief und kompakt.',
+      'Steigerung: Der Sichtblock versucht, Abpraller zu verwerten.'
+    ],
+    coaching: [
+      'Nicht über den Sichtblock schauen, sondern seitlich vorbei – dort kommt der Ball.',
+      'Ruhig bleiben und den Ball aus der Hand des Schützen lesen.',
+      'Abpraller sofort sichern oder zur Seite lenken.'
+    ],
+    variations: [
+      'Zwei Sichtblöcke gleichzeitig.',
+      'Schüsse nach einem Pass – der Goalie muss sich neu ausrichten.'
+    ],
+    video: '',
+    search: 'lacrosse goalie screen shots'
+  },
+  {
+    id: 'gk-commands',
+    name: 'Goalie dirigiert (Kommandos)',
+    positions: ['goalie', 'defense'],
+    category: 'technik',
+    duration: 10,
+    level: 'alle',
+    minPlayers: 6,
+    needsGoalie: true,
+    equipment: ['Bälle', 'Tor'],
+    summary: 'Der Goalie sieht das ganze Spiel vor sich. In diesem Drill lernt er, die Verteidigung mit kurzen, festen Kommandos zu führen.',
+    setup: 'Goalie im Tor, drei Verteidiger, drei bis vier Angreifer passen sich den Ball um das Tor herum zu. In der ersten Runde keine Schüsse.',
+    steps: [
+      'Die Angreifer passen langsam. Der Goalie sagt jede Ballposition an: „Ball oben links!“, „Ball hinten!“, „Ball Wing rechts!“.',
+      'Die Verteidiger antworten mit ihrer Rolle: „Ich hab Ball!“, „Hilfe links!“.',
+      'Bei Dodges ruft der Goalie „Hot!“ oder „Slide!“, beim Schuss „Check!“.',
+      'Runde 2 mit Schüssen und vollem Tempo.'
+    ],
+    coaching: [
+      'Kurz, laut und immer gleich: dieselben Wörter für dieselben Situationen.',
+      'Der Goalie spricht ununterbrochen – Stille bedeutet Gefahr.',
+      'Die Kommandos vorher mit der ganzen Verteidigung abstimmen.'
+    ],
+    variations: [
+      'Mit dem Clear-Kommando „Break!“ nach jedem Save.',
+      'Die Verteidiger dürfen nur auf Kommando des Goalies verschieben.'
+    ],
+    video: '',
+    search: 'lacrosse goalie communication'
+  },
+  {
+    id: 'gk-trap-scoop',
+    name: 'Trap & Scoop für Goalies',
+    positions: ['goalie'],
+    category: 'technik',
+    duration: 8,
+    level: 'alle',
+    minPlayers: 2,
+    needsGoalie: false,
+    equipment: ['Bälle', 'Tor'],
+    summary: 'Abpraller und Aufsetzer vor dem Tor sofort sichern: Ball mit dem Stock stoppen (Trap), aufnehmen (Scoop) und den ersten Pass spielen.',
+    setup: 'Goalie im Tor, ein Partner mit Bällen 6–8 m davor, ein Anspielpartner an der Seite.',
+    steps: [
+      'Der Partner rollt oder wirft den Ball flach und springend Richtung Tor.',
+      'Der Goalie stoppt den Ball mit dem Stockkopf auf dem Boden (Trap).',
+      'Danach aufnehmen, Kopf hoch und Pass zum Anspielpartner.',
+      'Steigerung: Der Partner läuft nach und macht Druck.'
+    ],
+    coaching: [
+      'Den Stockkopf über den Ball legen, der Körper ist hinter dem Stock.',
+      'Nicht hektisch werden: zuerst den Ball sichern, dann spielen.',
+      'Kein Ball darf in der Crease liegen bleiben.'
+    ],
+    variations: [
+      'Mit echten Schüssen und Abprallern.',
+      'Ball rollt seitlich am Tor vorbei – der Goalie sichert ihn hinter dem Tor.'
+    ],
+    video: '',
+    search: 'lacrosse goalie trap and scoop'
   },
 
   /* ============================== SPIELFORMEN & TAKTIK ============================== */
@@ -1582,6 +2242,158 @@ window.CL_DRILLS = [
     video: '',
     search: 'lacrosse scrimmage'
   },
+  {
+    id: 'tm-west-genny',
+    name: 'West Genny (3 gegen 2, dann 2 gegen 1)',
+    positions: ['alle'],
+    category: 'team',
+    duration: 15,
+    level: 'fortgeschritten',
+    minPlayers: 8,
+    needsGoalie: true,
+    equipment: ['Bälle', 'Tor', 'Leibchen'],
+    summary: 'Ein Klassiker zum Umschalten: Drei Angreifer spielen gegen zwei Verteidiger. Nach dem Abschluss oder Ballgewinn geht es sofort in die andere Richtung – zwei gegen einen.',
+    setup: 'Ganzfeld mit zwei Toren und Goalies oder Halbfeld mit einem Tor. Drei Reihen Angreifer an der Mittellinie, zwei Verteidiger vor dem einen Tor, ein Verteidiger wartet beim anderen Tor.',
+    steps: [
+      'Drei Angreifer laufen mit Ball aufs Tor, die zwei Verteidiger und der Goalie verteidigen (3 gegen 2).',
+      'Nach Schuss oder Ballgewinn spielen die beiden Verteidiger den Ball nach vorne und greifen selbst an.',
+      'Beim anderen Tor wartet ein Verteidiger: 2 gegen 1.',
+      'Danach stellen sich alle wieder an, die nächste Gruppe startet.'
+    ],
+    coaching: [
+      'Schnell umschalten: Der Ballgewinn ist der Startschuss.',
+      'In Überzahl den Ball schnell bewegen und nach wenigen Sekunden schiessen.',
+      'In Unterzahl den Raum vor dem Tor schützen und nur Schüsse von aussen zulassen.'
+    ],
+    variations: [
+      'Halbfeld-Version: nach dem 3 gegen 2 ein 2 gegen 1 zurück zur Mittellinie.',
+      'Mit einem Spieler mehr: 4 gegen 3, dann 3 gegen 2.'
+    ],
+    video: '',
+    search: 'lacrosse west genesee drill'
+  },
+  {
+    id: 'tm-faceoff-technik',
+    name: 'Face-off-Technik (Clamp, Rake, Plunger)',
+    positions: ['alle'],
+    category: 'technik',
+    duration: 10,
+    level: 'fortgeschritten',
+    minPlayers: 2,
+    needsGoalie: false,
+    equipment: ['Bälle'],
+    summary: 'Die Technik für das Anspiel zu Beginn jedes Viertels und nach jedem Tor: Grundstellung, schneller Start auf den Pfiff und die wichtigsten Bewegungen, um den Ball zu gewinnen.',
+    setup: 'Paare stehen sich an einer Linie gegenüber, der Ball liegt zwischen den Stockköpfen. Der Coach pfeift.',
+    steps: [
+      'Grundstellung: Hände breit am Schaft, Gewicht nach vorne, Stock flach am Boden.',
+      'Clamp: Auf den Pfiff den Stockrücken über den Ball drücken und den Ball einklemmen.',
+      'Rake: Den Ball seitlich nach hinten wegziehen und sofort aufnehmen.',
+      'Plunger: Den Stock unter den Ball schieben und ihn nach vorne spielen.',
+      'Zehn Wiederholungen pro Technik, dann im Wettkampf gegen einen Partner.'
+    ],
+    coaching: [
+      'Auf den Pfiff reagieren, nicht auf den Gegner.',
+      'Nach dem Gewinn den Ball sichern und weg vom Gegner.',
+      'Regeln beachten: Hände und Stock vor dem Pfiff in der richtigen Position.'
+    ],
+    variations: [
+      'Mit Wings: Der Ball wird zu einem Wing gespielt.',
+      'Der Coach variiert die Zeit bis zum Pfiff.'
+    ],
+    video: '',
+    search: 'lacrosse faceoff technique'
+  },
+  {
+    id: 'tm-unsettled',
+    name: 'Spiel ab Ground Ball (4 gegen 4)',
+    positions: ['alle'],
+    category: 'team',
+    duration: 12,
+    level: 'alle',
+    minPlayers: 8,
+    needsGoalie: true,
+    equipment: ['Bälle', 'Tor', 'Leibchen'],
+    summary: 'Der Coach wirft einen Ball ins Feld, beide Teams kämpfen darum. Wer ihn bekommt, greift sofort an. Trainiert Ground Balls und die chaotischen Sekunden nach einem Ballwechsel.',
+    setup: 'Halbfeld mit Tor und Goalie. Zwei Teams mit je 4 Spielern an der Mittellinie. Der Coach steht mit Bällen an der Seitenlinie.',
+    steps: [
+      'Der Coach wirft den Ball irgendwo ins Feld.',
+      'Beide Teams kämpfen um den Ball. Wer ihn erobert, greift das Tor an, das andere Team verteidigt.',
+      'Gewinnt die Verteidigung den Ball, bringt sie ihn zur Mittellinie zurück und darf dann angreifen.',
+      'Nach 45–60 Sekunden oder einem Tor kommt ein neuer Ball.'
+    ],
+    coaching: [
+      'Zuerst der Ball: Box-Out und durch den Ball laufen.',
+      'Sofort umschalten: Wer hat den Ball? Wer deckt wen?',
+      'Reden: „Ball!“, „Ich hab ihn!“, „Break!“.'
+    ],
+    variations: [
+      '3 gegen 3 oder 5 gegen 5.',
+      'Zwei Bälle direkt nacheinander – kaum ist eine Aktion vorbei, kommt die nächste.'
+    ],
+    video: '',
+    search: 'lacrosse unsettled ground ball drill'
+  },
+  {
+    id: 'tm-vs-zone',
+    name: '6 gegen 6 gegen Zonenverteidigung',
+    positions: ['attack', 'defense'],
+    category: 'team',
+    duration: 15,
+    level: 'fortgeschritten',
+    minPlayers: 13,
+    needsGoalie: true,
+    equipment: ['Bälle', 'Tor', 'Leibchen'],
+    summary: 'Die Verteidigung spielt Zone statt Mann gegen Mann. Die Angreifer lernen, sich in die Lücken zu stellen und den Ball schneller zu bewegen, als die Zone verschieben kann. Passt zu den Spielzügen „Zonenverteidigung 3-3“ und „Gegen die Zone“ im Playbook.',
+    setup: 'Halbfeld, sechs Angreifer gegen sechs Verteidiger und einen Goalie. Die Verteidigung stellt sich in eine 3-3-Zone.',
+    steps: [
+      'Die Angreifer stellen sich in die Lücken zwischen zwei Verteidiger.',
+      'Schnelle Pässe: Jeder Pass zwingt die Zone zum Verschieben.',
+      'Dodge in die Lücke: Zwei Verteidiger müssen reagieren, ein Mitspieler wird frei.',
+      'Skip-Pass über die Zone auf die andere Seite, dann sofort Schuss.',
+      'Nach 90 Sekunden oder einem Tor tauschen die Rollen.'
+    ],
+    coaching: [
+      'Nicht in die Zone hineinlaufen, sondern zwischen die Verteidiger spielen.',
+      'Die ballferne Seite ist die Schwachstelle der Zone – Skip-Pässe nutzen.',
+      'Geduld: Gegen die Zone gewinnt der Pass, nicht das Dribbling.'
+    ],
+    variations: [
+      'Die Verteidigung wechselt auf Zuruf des Coaches zwischen Mann und Zone.',
+      'Nur Quick Sticks erlaubt.'
+    ],
+    video: '',
+    search: 'lacrosse offense vs zone defense'
+  },
+  {
+    id: 'tm-small-sided',
+    name: 'Kleinfeldspiel 4 gegen 4 auf kleine Tore',
+    positions: ['alle'],
+    category: 'team',
+    duration: 15,
+    level: 'einsteiger',
+    minPlayers: 8,
+    needsGoalie: false,
+    equipment: ['Bälle', 'Hütchen', 'Leibchen'],
+    summary: 'Ohne Goalie auf zwei kleine Tore: viele Ballkontakte, viele Abschlüsse und viel Umschalten. Ideal für Einsteiger und Junioren.',
+    setup: 'Feld ca. 30 x 20 m. An beiden Enden ein kleines Tor oder ein Hütchentor (1,5 m breit). Zwei Teams mit je 4 Spielern.',
+    steps: [
+      'Normales Spiel 4 gegen 4. Tore zählen nur aus einer markierten Schusszone.',
+      'Nach einem Tor startet das andere Team sofort von der eigenen Grundlinie.',
+      'Jeder Spieler muss den Ball berührt haben, bevor geschossen werden darf (je nach Stufe anpassen).',
+      'Spielzeit 3–4 Minuten, kurze Pause, dann neue Teams.'
+    ],
+    coaching: [
+      'Ohne Ball freilaufen und anbieten.',
+      'Kurze Pässe statt Einzelaktionen.',
+      'Nach Ballverlust sofort umschalten.'
+    ],
+    variations: [
+      'Nur mit der schwachen Hand.',
+      'Ein Tor nach einem Pass von hinter dem Tor zählt doppelt.'
+    ],
+    video: '',
+    search: 'lacrosse small sided games'
+  },
 
   /* ============================== KONDITION ============================== */
   {
@@ -1672,6 +2484,97 @@ window.CL_DRILLS = [
     video: '',
     search: 'lacrosse agility shuttle drill'
   },
+  {
+    id: 'kd-ladder',
+    name: 'Koordinationsleiter (Agility Ladder)',
+    positions: ['alle'],
+    category: 'kondition',
+    duration: 10,
+    level: 'alle',
+    minPlayers: 1,
+    needsGoalie: false,
+    equipment: ['Koordinationsleiter', 'Hütchen'],
+    summary: 'Schnelle Füsse für Dodges, Verteidigung und Goalies: verschiedene Schrittfolgen durch eine Koordinationsleiter, mit oder ohne Ball.',
+    setup: 'Eine bis zwei Koordinationsleitern (oder Felder mit Hütchen markiert). Die Spieler stehen in Reihen davor.',
+    steps: [
+      'Vorwärts: ein Kontakt pro Feld, dann zwei Kontakte pro Feld.',
+      'Seitwärts: rein-rein-raus-raus.',
+      'Überkreuzschritte und rückwärts.',
+      'Am Ende der Leiter: 10 m Sprint mit Ball oder einen Ground Ball aufnehmen.'
+    ],
+    coaching: [
+      'Auf den Fussballen bleiben, die Arme arbeiten mit.',
+      'Zuerst sauber, dann schnell.',
+      'Kurze Pausen, damit die Qualität stimmt.'
+    ],
+    variations: [
+      'Mit Stock und Cradle.',
+      'Am Ende der Leiter einen Pass vom Coach fangen und schiessen.'
+    ],
+    video: '',
+    search: 'lacrosse agility ladder drills'
+  },
+  {
+    id: 'kd-passing-runs',
+    name: 'Passläufe übers ganze Feld',
+    positions: ['alle'],
+    category: 'kondition',
+    duration: 10,
+    level: 'alle',
+    minPlayers: 2,
+    needsGoalie: false,
+    equipment: ['Bälle', 'Hütchen'],
+    summary: 'Ausdauer mit Stock: Paare laufen das Feld hinauf und hinunter und passen sich dabei ständig den Ball zu. Auch müde muss der Pass sitzen – wie im Spiel.',
+    setup: 'Paare an einer Grundlinie, ca. 10 m nebeneinander. Laufstrecke 60–100 m.',
+    steps: [
+      'Die Paare laufen in zügigem Tempo und passen sich ununterbrochen den Ball zu.',
+      'Fällt der Ball zu Boden, machen beide 5 Liegestütze (Regel vorher ansagen).',
+      'Vier bis sechs Längen, 30 Sekunden Pause, dann wiederholen.',
+      'Die letzte Länge endet mit einem Schuss aufs Tor.'
+    ],
+    coaching: [
+      'Auch müde den Stock als Ziel hochhalten.',
+      'Tempo halten – zum Fangen nicht stehen bleiben.',
+      'In den Pausen trinken.'
+    ],
+    variations: [
+      'Dreiergruppen mit Weave.',
+      'Bei jeder Länge die Hand wechseln.'
+    ],
+    video: '',
+    search: 'lacrosse conditioning with sticks'
+  },
+  {
+    id: 'kd-core',
+    name: 'Rumpf-Zirkel (Core & Stabilität)',
+    positions: ['alle'],
+    category: 'kondition',
+    duration: 10,
+    level: 'alle',
+    minPlayers: 1,
+    needsGoalie: false,
+    equipment: [],
+    summary: 'Ein kurzer Kraftzirkel für den Rumpf: wichtig für harte Schüsse, Zweikämpfe und weniger Verletzungen.',
+    setup: 'Fünf Übungen, je 30 Sekunden Arbeit und 15 Sekunden Pause. Zwei Durchgänge.',
+    steps: [
+      'Unterarmstütz (Plank).',
+      'Seitstütz links und rechts.',
+      'Rumpfdrehungen im Sitzen mit dem Stock in den Händen.',
+      'Bergsteiger (Mountain Climbers).',
+      'Ausfallschritte mit Rumpfdrehung zur Seite (wie beim Schuss).'
+    ],
+    coaching: [
+      'Rücken gerade, Bauch angespannt.',
+      'Saubere Technik vor vielen Wiederholungen.',
+      'Gleichmässig weiteratmen.'
+    ],
+    variations: [
+      'Mit Partner: Beim Plank einen Ball hin- und herrollen.',
+      'Für Junioren: 20 Sekunden Arbeit.'
+    ],
+    video: '',
+    search: 'lacrosse core workout'
+  },
 
   /* ============================== ABSCHLUSS ============================== */
   {
@@ -1731,5 +2634,66 @@ window.CL_DRILLS = [
     ],
     video: '',
     search: 'lacrosse team huddle talk'
+  },
+  {
+    id: 'cd-shootout',
+    name: 'Shootout (Penalty-Schiessen)',
+    positions: ['alle'],
+    category: 'cooldown',
+    duration: 8,
+    level: 'alle',
+    minPlayers: 4,
+    needsGoalie: true,
+    equipment: ['Bälle', 'Tor'],
+    summary: 'Ein lockerer, lustiger Abschluss: Jeder Spieler hat einen Versuch allein gegen den Goalie. Wer trifft, ist eine Runde weiter.',
+    setup: 'Alle Spieler in einer Reihe an einer markierten Linie, ca. 20 m vor dem Tor. Goalie im Tor.',
+    steps: [
+      'Der erste Spieler läuft mit Ball allein aufs Tor und hat 5 Sekunden für den Abschluss.',
+      'Wer trifft, stellt sich wieder an. Wer nicht trifft, scheidet aus – oder macht 5 Liegestütze und bleibt im Spiel.',
+      'Wird die Gruppe klein, rückt die Startlinie näher ans Tor.',
+      'Der letzte Spieler gewinnt – oder der Goalie, wenn niemand mehr trifft.'
+    ],
+    coaching: [
+      'Mit Plan aufs Tor: Fake oder Schuss vorher entscheiden.',
+      'Goalie: ruhig bleiben und spät reagieren.',
+      'Der Spass steht im Vordergrund.'
+    ],
+    variations: [
+      'Teams gegeneinander: Welches Team trifft öfter?',
+      'Nur Schüsse mit der schwachen Hand.'
+    ],
+    video: '',
+    search: 'lacrosse shootout'
+  },
+  {
+    id: 'cd-mobility',
+    name: 'Mobilität & Faszienrolle',
+    positions: ['alle'],
+    category: 'cooldown',
+    duration: 8,
+    level: 'alle',
+    minPlayers: 1,
+    needsGoalie: false,
+    equipment: ['Faszienrolle'],
+    summary: 'Ruhiges Lösen der beanspruchten Muskeln nach dem Training: Hüfte, Oberschenkel, Rücken und Schultern.',
+    setup: 'Im Kreis auf dem Rasen oder auf Matten. Pro Spieler eine Faszienrolle, falls vorhanden.',
+    steps: [
+      'Hüftbeuger: tiefer Ausfallschritt, je 45 Sekunden pro Seite.',
+      'Oberschenkel vorne und hinten ausrollen oder dehnen.',
+      'Taube (Pigeon Pose) für die Hüfte.',
+      'Brustwirbelsäule: im Vierfüsslerstand einen Arm zur Seite nach oben aufdrehen.',
+      'Schultern: Den Stock hinter dem Rücken greifen und langsam anheben.'
+    ],
+    coaching: [
+      'Langsam und ruhig atmen, nicht wippen.',
+      'Kein Schmerz – nur ein deutliches Ziehen.',
+      'Gute Gelegenheit, das Training kurz zu besprechen.'
+    ],
+    variations: [
+      'Ohne Rolle: nur Dehnübungen.',
+      'Kurzversion: vier Übungen à 30 Sekunden.'
+    ],
+    video: '',
+    search: 'mobility routine after practice'
   }
 ];
