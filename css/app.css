@@ -1314,3 +1314,39 @@ a.notice > div { flex: 1; min-width: 0; }
 .ev-coaches .link-btn { margin-left: 4px; font-size: 14px; }
 .ev-coaches .muted { font-weight: 600; }
 .co-next { margin-top: 16px; }
+
+/* Termin-Art: Training oder Spiel */
+.ev-kind button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.ev-kind .ic { width: 18px; height: 18px; }
+#ev-form:not(.is-game) .k-game, #ev-form.is-game .k-training { display: none !important; }
+.badge-game { background: var(--att-bg); color: var(--att-ink); }
+.ev-plays { display: grid; gap: 8px; }
+.ev-play-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.ev-play-list li { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 2px 2px 2px 12px; border: 1px solid var(--border); border-left: 4px solid var(--pc); border-radius: 12px; background: var(--surface); font-weight: 700; }
+.ev-play-list li > .ic { width: 17px; height: 17px; color: var(--pc); flex: none; }
+.ev-play-list li > span { flex: 1; min-width: 0; }
+.ev-play-list .icon-btn { flex: none; }
+.pick-list { display: grid; gap: 6px; }
+.pick-row { position: relative; display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); cursor: pointer; }
+.pick-row input { position: absolute; opacity: 0; pointer-events: none; }
+.pick-box { display: grid; place-items: center; flex: none; width: 24px; height: 24px; border: 2px solid var(--border-strong); border-radius: 7px; color: transparent; }
+.pick-box .ic { width: 16px; height: 16px; }
+.pick-row input:checked + .pick-box { background: var(--accent); border-color: var(--accent); color: #fff; }
+.pick-row input:checked ~ .pick-text b { color: var(--accent); }
+.pick-row input:focus-visible + .pick-box { outline: 3px solid var(--focus); outline-offset: 2px; }
+.pick-text { display: grid; gap: 2px; min-width: 0; }
+.pick-text small { color: var(--text-3); font-size: 12px; }
+.play-missing { opacity: 0.75; border-style: dashed; }
+
+/* Google Maps */
+a.ev-place { width: fit-content; max-width: 100%; color: var(--text-2); text-decoration: none; }
+a.ev-place span { text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; }
+a.ev-place .ext { width: 14px; height: 14px; color: var(--text-3); flex: none; }
+.ev-opp .ic { color: var(--att-ink); }
+.map-card .map-place { margin: 8px 0 10px; font-weight: 700; }
+.map-frame { position: relative; height: 220px; margin-bottom: 4px; overflow: hidden; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-3); }
+.map-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.field-link { margin: -6px 0 0; font-size: 14px; }
+.field-link[hidden] { display: none; }
+.field-link a { display: inline-flex; align-items: center; gap: 5px; color: var(--accent); font-weight: 700; }
+.field-link .ic { width: 15px; height: 15px; }

@@ -201,6 +201,8 @@
     goalie: { label: 'Goalie', cls: 'pos-goalie' }
   };
   const ROLES = { admin: 'Admin', coach: 'Coach', player: 'Spieler/in' };
+  // Termin-Arten
+  const KINDS = { training: { label: 'Training', icon: 'clipboard' }, game: { label: 'Spiel', icon: 'goal' } };
   const SIDES = {
     attack: { label: 'Attack', icon: 'bolt', cls: 'pos-attack' },
     defense: { label: 'Defense', icon: 'shield', cls: 'pos-defense' }
@@ -3797,6 +3799,83 @@
     return '<div class="chips wrap coach-chips">' + cloud.members.slice().sort(byName).map(chip).join('') + '</div>';
   }
 
+  /* Termin-Art (Training/Spiel), Google Maps und Spielzüge fürs Spiel */
+  const isGame = (ev) => !!ev && ev.kind === 'game';
+  const kindWord = (ev) => KINDS[isGame(ev) ? 'game' : 'training'].label;
+  const mapsUrl = (q) => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q);
+  const routeUrl = (q) => 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(q);
+  const mapsEmbed = (q) => 'https://maps.google.com/maps?q=' + encodeURIComponent(q) + '&z=15&output=embed';
+  /** Bisherige Orte, neueste zuerst – als Vorschläge im Formular */
+  function knownPlaces() {
+    const seen = new Set();
+    return cloud.events.slice().sort((a, b) => b.createdAt - a.createdAt).map((e) => e.place)
+      .filter((x) => x && !seen.has(x.toLowerCase()) && seen.add(x.toLowerCase())).slice(0, 15);
+  }
+  /** Karte mit Ort, „In Google Maps öffnen“ und „Route planen“ */
+  function placeCard(place) {
+    if (!place) return '';
+    return '<section class="card map-card"><h2 class="sec-h">' + icon('pin') + 'Ort</h2><p class="map-place">' + esc(place) + '</p>' +
+      (navigator.onLine === false ? '' : '<div class="map-frame"><iframe src="' + esc(mapsEmbed(place)) + '" title="Karte: ' + esc(place) + '" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe></div>') +
+      '<div class="btn-row"><a class="btn" href="' + esc(mapsUrl(place)) + '" target="_blank" rel="noopener">' + icon('pin') + 'In Google Maps öffnen</a>' +
+      '<a class="btn" href="' + esc(routeUrl(place)) + '" target="_blank" rel="noopener">' + icon('external') + 'Route planen</a></div></section>';
+  }
+  /** Spielzüge aus dem Playbook fürs Spiel wählen (Standard, Team und eigene) */
+  function pickPlaysSheet(selected, onDone) {
+    const sel = new Set(selected);
+    const groups = Object.keys(SIDES).map((side) => {
+      const list = playList.filter((x) => x.side === side).sort((a, b) => (isFavPlay(b.id) - isFavPlay(a.id)) || byName(a, b));
+      if (!list.length) return '';
+      return '<p class="sheet-sub">' + esc(SIDES[side].label) + '</p><div class="pick-list">' + list.map((x) => {
+        const priv = x.custom && !x.shared;
+        const sub = [PLAY_TYPES[x.type] || '', isFavPlay(x.id) ? '★ Favorit' : '', x.team ? 'Team' : '',
+          priv ? 'Nur bei dir gespeichert – andere sehen ihn erst, wenn du ihn mit dem Team teilst' : ''].filter(Boolean).join(' · ');
+        return '<label class="pick-row"><input type="checkbox" value="' + esc(x.id) + '"' + (sel.has(x.id) ? ' checked' : '') + '>' +
+          '<span class="pick-box">' + icon('check') + '</span><span class="pick-text"><b>' + esc(x.name) + '</b>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span></label>';
+      }).join('') + '</div>';
+    }).join('');
+    openSheet({
+      title: 'Spielzüge fürs Spiel',
+      tall: true,
+      body: '<p class="small muted">Wähle die Spielzüge aus dem Playbook, die ihr im Spiel braucht. Alle im Team sehen sie im Termin und können sie Schritt für Schritt anschauen.</p>' +
+        (groups || '<p class="small muted">Das Playbook ist noch leer.</p>'),
+      foot: '<button class="btn" type="button" data-sheet-close>Abbrechen</button><button class="btn btn-primary" type="button" data-pp-ok>' + icon('check') + '<span>Übernehmen</span></button>',
+      onMount(el) {
+        const ok = el.querySelector('[data-pp-ok]');
+        const checked = () => $$('.pick-list input', el).filter((x) => x.checked);
+        const upd = () => { const n = checked().length; ok.lastChild.textContent = n ? 'Übernehmen (' + n + ')' : 'Übernehmen'; };
+        el.addEventListener('change', upd);
+        upd();
+        ok.addEventListener('click', () => {
+          const plays = checked().map((x) => getPlay(x.value)).filter(Boolean).map((x) => ({ id: x.id, name: x.name, side: x.side }));
+          closeSheet(() => onDone(plays));
+        });
+      }
+    });
+  }
+  /** Game-Plan im Termin: gewählte Spielzüge, nach Attack und Defense */
+  function gamePlaysHtml(ev, canEdit) {
+    const n = ev.plays.length;
+    let html = '<section class="card plan-card game-card"><div class="plan-head"><div><div class="eyebrow">' + icon('goal') + 'Game-Plan</div>' +
+      '<h2>' + (n ? plural(n, 'Spielzug', 'Spielzüge') + ' fürs Spiel' : 'Spielzüge fürs Spiel') + '</h2>' +
+      (n ? '<div class="meta">' + Object.keys(SIDES).map((sd) => {
+        const k = ev.plays.filter((x) => x.side === sd).length;
+        return k ? '<span>' + icon(SIDES[sd].icon) + k + ' ' + esc(SIDES[sd].label) + '</span>' : '';
+      }).join('') + '</div>' : '') + '</div></div>' +
+      (n ? '' : '<p class="small">' + (canEdit ? 'Wähle Spielzüge aus dem Playbook – das Team sieht sie hier und kann sie vor dem Spiel anschauen.' : 'Der Coach wählt die Spielzüge fürs Spiel noch aus.') + '</p>') +
+      (canEdit ? '<div class="btn-row"><button class="btn' + (n ? '' : ' btn-primary') + '" type="button" data-action="game-plays">' + icon(n ? 'edit' : 'plus') +
+        (n ? 'Spielzüge ändern' : 'Spielzüge aus dem Playbook') + '</button></div>' : '') + '</section>';
+    Object.keys(SIDES).forEach((sd) => {
+      const list = ev.plays.filter((x) => x.side === sd);
+      if (!list.length) return;
+      html += '<div class="section-title"><span>' + esc(SIDES[sd].label) + '</span><span>' + list.length + '</span></div><div class="play-list">' + list.map((x) => {
+        const pl = getPlay(x.id);
+        return pl ? playCard(pl) : '<div class="play-card play-missing ' + SIDES[sd].cls + '"><span class="play-body"><span class="play-name">' + esc(x.name || 'Spielzug') + '</span>' +
+          '<span class="play-sum">Nicht verfügbar – dieser Spielzug ist nicht (mehr) mit dem Team geteilt.</span></span></div>';
+      }).join('') + '</div>';
+    });
+    return html;
+  }
+
   const evWhen = (e) => fmtDateLong(e.date) + (e.time ? ' · ' + e.time + '–' + evEnd(e) : '');
   const getEvent = (id) => cloud.events.find((e) => e.id === id) || null;
   const memberById = (u) => cloud.members.find((m) => m.uid === u) || null;
@@ -3909,9 +3988,14 @@
     if (typeof d.planJson === 'string' && d.planJson) {
       try { plan = normalizeEventPlan(JSON.parse(d.planJson)); } catch (e) { plan = null; }
     }
+    const kind = d.kind === 'game' ? 'game' : 'training';
     return {
       id: d.id,
-      title: str(d.title, 120) || 'Training',
+      kind,
+      title: str(d.title, 120) || KINDS[kind].label,
+      opponent: str(d.opponent, 80),
+      plays: (Array.isArray(d.plays) ? d.plays : []).filter((x) => x && isId(x.id)).slice(0, 30)
+        .map((x) => ({ id: x.id, name: str(x.name, 120), side: x.side === 'defense' ? 'defense' : 'attack' })),
       date: d.date,
       time: /^\d{1,2}:\d{2}$/.test(d.time || '') ? d.time : '',
       duration: clampInt(d.duration, 15, 300, 90),
@@ -4582,7 +4666,7 @@
 
   /** Darf ich den Plan dieses Termins festlegen? (Coach/Admin oder verantwortliche Person) */
   function canPlanEvent(ev) {
-    return !!ev && inTeam() && !ev.cancelled && (isCoachRole() || ev.responsibleId === cloud.user.uid);
+    return !!ev && inTeam() && !ev.cancelled && !isGame(ev) && (isCoachRole() || ev.responsibleId === cloud.user.uid);
   }
   function plannableEvents() {
     if (!inTeam()) return [];
@@ -5173,11 +5257,13 @@
       '<div class="t-date"><span><b>' + d.getDate() + '</b><small>' + MON[d.getMonth()] + '</small></span></div>' +
       '<div class="t-main"><h3><a href="#/termin/' + ev.id + '">' + esc(ev.title) + '</a></h3>' +
       '<div class="meta"><span>' + WD[d.getDay()] + (ev.time ? ' · ' + ev.time + '–' + evEnd(ev) : '') + '</span>' + (ev.place ? '<span>' + icon('pin') + esc(ev.place) + '</span>' : '') + '</div>' +
-      '<div class="meta">' + (ev.cancelled ? '<span class="badge badge-danger">Abgesagt</span>'
+      '<div class="meta">' + (isGame(ev) ? '<span class="badge badge-game">' + icon('goal') + 'Spiel' + (ev.opponent ? ' · ' + esc(ev.opponent) : '') + '</span>' : '') +
+      (ev.cancelled ? '<span class="badge badge-danger">Abgesagt</span>'
         : '<span class="att-mini"><b>' + ro.yes.length + '</b> dabei · ' + ro.no.length + ' nicht · ' + ro.open.length + ' offen</span>') +
       (mineIsResp ? '<span class="badge badge-custom">' + icon('flag') + 'Du leitest</span>' : resp ? '<span>' + icon('flag') + esc(firstName(resp)) + '</span>' : '') +
       (!mineIsResp && isEvCoach(ev) ? '<span class="badge badge-custom">' + icon('users') + 'Du coachst</span>' : '') +
-      (ev.plan ? '<span>' + icon('clipboard') + 'Plan</span>' : '') + '</div></div>' +
+      (isGame(ev) ? (ev.plays.length ? '<span>' + icon('layers') + plural(ev.plays.length, 'Spielzug', 'Spielzüge') + '</span>' : '')
+        : ev.plan ? '<span>' + icon('clipboard') + 'Plan</span>' : '') + '</div></div>' +
       (ev.cancelled || past ? (mine ? '<span class="rsvp-state rs-' + mine.s + '">' + icon(mine.s === 'yes' ? 'check' : 'x') + '</span>' : '') : rsvpQuick(ev)) +
       '</article>';
   }
@@ -5192,11 +5278,13 @@
       if (!ce) return '';
       const resp = ce.responsibleId ? memberName(ce.responsibleId, ce.responsibleName) : '';
       return '<a class="notice resp-notice" href="#/termin/' + ce.id + '">' + icon('users') + '<div><b>Du coachst: ' + esc(ce.title) + ', ' + esc(fmtDateShort(ce.date)) + (ce.time ? ' · ' + ce.time : '') + '</b><br>' +
-        (ce.plan ? 'Der Plan steht. Antippen zum Ansehen.' : resp ? esc(firstName(resp)) + ' legt den Plan fest – bis dahin siehst du den Vorschlag der App.' : 'Noch kein fester Plan – antippen für den Vorschlag der App.') +
+        (isGame(ce) ? (ce.plays.length ? 'Game-Plan mit ' + plural(ce.plays.length, 'Spielzug', 'Spielzügen') + '. Antippen zum Ansehen.' : 'Antippen für alle Details.')
+          : ce.plan ? 'Der Plan steht. Antippen zum Ansehen.' : resp ? esc(firstName(resp)) + ' legt den Plan fest – bis dahin siehst du den Vorschlag der App.' : 'Noch kein fester Plan – antippen für den Vorschlag der App.') +
         '</div>' + icon('back', 'chev-r') + '</a>';
     }
     return '<a class="notice resp-notice" href="#/termin/' + ev.id + '">' + icon('flag') + '<div><b>Du bist verantwortlich: ' + esc(ev.title) + ', ' + esc(fmtDateShort(ev.date)) + (ev.time ? ' · ' + ev.time : '') + '</b><br>' +
-      (ev.plan ? 'Der Plan steht. Antippen zum Ansehen oder Ändern.' : 'Die App hat einen Vorschlag passend zu den Anmeldungen. Antippen und Plan festlegen.') + '</div>' + icon('back', 'chev-r') + '</a>';
+      (isGame(ev) ? 'Antippen für alle Details' + (ev.plays.length ? ' und den Game-Plan.' : '.')
+        : ev.plan ? 'Der Plan steht. Antippen zum Ansehen oder Ändern.' : 'Die App hat einen Vorschlag passend zu den Anmeldungen. Antippen und Plan festlegen.') + '</div>' + icon('back', 'chev-r') + '</a>';
   }
 
   function viewEvents() {
@@ -5211,15 +5299,15 @@
       '<button class="btn btn-sm" type="button" data-action="team-invite">' + icon('share') + 'Einladen</button></div>' + myResponsibilityNotice(14);
     if (!up.length) {
       html += '<div class="empty"><div class="empty-icon">' + icon('calendar') + '</div><h3>Keine Termine geplant</h3>' +
-        '<p>' + (coach ? 'Setze das nächste Training an – auf Wunsch gleich für mehrere Wochen.' : 'Sobald ein Coach Trainings ansetzt, meldest du dich hier an oder ab.') + '</p>' +
-        (coach ? '<div class="btn-row"><a class="btn btn-primary" href="#/termin/neu">' + icon('plus') + 'Training ansetzen</a></div>' : '') + '</div>';
+        '<p>' + (coach ? 'Setze das nächste Training oder Spiel an – auf Wunsch gleich für mehrere Wochen.' : 'Sobald ein Coach Trainings oder Spiele ansetzt, meldest du dich hier an oder ab.') + '</p>' +
+        (coach ? '<div class="btn-row"><a class="btn btn-primary" href="#/termin/neu">' + icon('plus') + 'Termin ansetzen</a></div>' : '') + '</div>';
     } else {
       html += '<div class="section-title"><span>Nächste Termine</span><span>' + up.length + '</span></div><div class="t-list">' + up.map((e, i) => eventCard(e, i === 0)).join('') + '</div>';
     }
     if (past.length) {
       html += '<details class="past-events"><summary>' + icon('clock') + 'Vergangene Termine (' + past.length + ')' + icon('down', 'chev') + '</summary><div class="t-list">' + past.map((e) => eventCard(e)).join('') + '</div></details>';
     }
-    if (coach) html += '<a class="fab" href="#/termin/neu" aria-label="Training ansetzen" title="Training ansetzen">' + icon('plus') + '</a>';
+    if (coach) html += '<a class="fab" href="#/termin/neu" aria-label="Termin ansetzen" title="Termin ansetzen">' + icon('plus') + '</a>';
     return Object.assign(base, { html, on: teamActions() });
   }
 
@@ -5239,11 +5327,13 @@
 
   function eventText(ev) {
     const out = ['🥍 ' + cloud.team.name + ' – ' + ev.title + (ev.cancelled ? ' (ABGESAGT)' : ''), evWhen(ev)];
-    if (ev.place) out.push('📍 ' + ev.place);
+    if (isGame(ev) && ev.opponent) out.push('🆚 ' + ev.opponent);
+    if (ev.place) out.push('📍 ' + ev.place, '🗺️ ' + mapsUrl(ev.place));
     if (ev.coaches.length) out.push('Coaches: ' + coachNamesOf(ev).join(', '));
     const resp = ev.responsibleId ? memberName(ev.responsibleId, ev.responsibleName) : '';
     if (resp) out.push('Verantwortlich: ' + resp);
     if (ev.note) out.push('', ev.note);
+    if (isGame(ev) && ev.plays.length) out.push('', 'Spielzüge: ' + ev.plays.map((x) => x.name).join(', '));
     out.push('', 'Bitte in der App an- oder abmelden: ' + appUrl() + '#/termin/' + ev.id);
     return out.join('\n');
   }
@@ -5266,10 +5356,12 @@
     const past = ev.date < todayISO();
     const resp = ev.responsibleId ? memberName(ev.responsibleId, ev.responsibleName) : '';
     let html = '<section class="detail-head ev-head' + (ev.cancelled ? ' is-cancelled' : '') + '"><div class="badges">' +
+      (isGame(ev) ? '<span class="badge badge-game">' + icon('goal') + 'Spiel</span>' : '') +
       (ev.cancelled ? '<span class="badge badge-danger">Abgesagt</span>' : '') + (past ? '<span class="badge badge-soft">Vergangen</span>' : '') +
       (isResp ? '<span class="badge badge-custom">' + icon('flag') + 'Du bist verantwortlich</span>' : '') + '</div>' +
       '<h1>' + esc(ev.title) + '</h1><p class="lead">' + esc(evWhen(ev)) + '</p>' +
-      (ev.place ? '<p class="ev-place">' + icon('pin') + esc(ev.place) + '</p>' : '') +
+      (isGame(ev) && ev.opponent ? '<p class="ev-series ev-opp">' + icon('shield') + 'Gegner: ' + esc(ev.opponent) + '</p>' : '') +
+      (ev.place ? '<a class="ev-place" href="' + esc(mapsUrl(ev.place)) + '" target="_blank" rel="noopener" title="In Google Maps öffnen">' + icon('pin') + '<span>' + esc(ev.place) + '</span>' + icon('external', 'ext') + '</a>' : '') +
       (ev.seriesInfo ? '<p class="ev-series">' + icon('refresh') + esc(ev.seriesInfo) + '</p>' : '') +
       (ev.coaches.length || coach
         ? '<p class="ev-series ev-coaches">' + icon('users') + (ev.coaches.length ? '<span>' + (ev.coaches.length > 1 ? 'Coaches: ' : 'Coach: ') + esc(coachNamesOf(ev).join(', ')) + '</span>' : '<span class="muted">Noch kein Coach eingeteilt</span>') +
@@ -5288,14 +5380,17 @@
             ' · <button class="link-btn" type="button" data-action="rsvp-clear">Antwort zurücknehmen</button></p>'
           : '<p class="small muted rsvp-note">Du hast noch nicht geantwortet.</p>') + '</section>';
     }
+    if (!past && !ev.cancelled) html += placeCard(ev.place);
     // Anmeldungen
     html += '<section class="card att-card"><h2 class="sec-h">' + icon('list') + 'Anmeldungen</h2>' +
       (ro.yes.length ? '<p class="att-tally">' + esc(tallyText(ro.yes)) + '</p>' : '') +
       attGroup('Dabei', 'yes', ro.yes, coach) + attGroup('Nicht dabei', 'no', ro.no, coach) + attGroup('Noch offen', 'open', ro.open, coach) +
       (coach ? '<p class="hint">' + icon('edit') + 'Als Coach kannst du Antworten für andere eintragen – Name antippen.</p>' : '') + '</section>';
+    // Spiel: Spielzüge aus dem Playbook
+    if (isGame(ev) && !ev.cancelled) html += gamePlaysHtml(ev, coach);
     // Trainingsplan
     let sug = null;
-    if (!ev.cancelled) {
+    if (!ev.cancelled && !isGame(ev)) {
       if (ev.plan) {
         const items = ev.plan.items;
         html += '<section class="card plan-card"><div class="plan-head"><div><div class="eyebrow">Trainingsplan</div><h2>' + esc(ev.plan.title || ev.title) + '</h2>' +
@@ -5335,7 +5430,7 @@
       const items = [menuItem('ev-share', 'share', 'Termin teilen', 'Als Text, z. B. für den WhatsApp-Chat')];
       if (coach) {
         items.push(menuItem('ev-edit', 'edit', 'Bearbeiten', 'Datum, Zeit, Ort, Verantwortliche/r'));
-        items.push(ev.cancelled ? menuItem('ev-uncancel', 'refresh', 'Wieder ansetzen') : menuItem('ev-cancel', 'x', 'Training absagen', 'Bleibt sichtbar, mit Hinweis „Abgesagt“'));
+        items.push(ev.cancelled ? menuItem('ev-uncancel', 'refresh', 'Wieder ansetzen') : menuItem('ev-cancel', 'x', kindWord(ev) + ' absagen', 'Bleibt sichtbar, mit Hinweis „Abgesagt“'));
         items.push(menuItem('ev-delete', 'trash', 'Löschen', ev.seriesId ? 'Diesen Termin, die folgenden oder die ganze Serie' : '', true));
       }
       openSheet({ title: ev.title + ' · ' + fmtDateShort(ev.date), body: '<div class="menu-list">' + items.join('') + '</div>' });
@@ -5385,7 +5480,7 @@
           const next = seriesFrom(ev);
           openSheet({
             title: 'Coaches · ' + fmtDateShort(ev.date),
-            body: '<p class="small muted">Wer coacht dieses Training? Mehrere möglich – auch Spieler/innen. Wer coacht, zählt beim Vorschlag nicht als Spieler.</p>' +
+            body: '<p class="small muted">Wer coacht ' + (isGame(ev) ? 'dieses Spiel' : 'dieses Training') + '? Mehrere möglich – auch Spieler/innen.' + (isGame(ev) ? '' : ' Wer coacht, zählt beim Vorschlag nicht als Spieler.') + '</p>' +
               coachChips(ev.coaches.map((c) => c.id)) +
               (next.length > 1 ? '<label class="mini-switch co-next"><input type="checkbox" id="co-next">Auch für alle folgenden Termine der Serie (' + next.length + ')</label>' : ''),
             foot: '<button class="btn" type="button" data-sheet-close>Abbrechen</button><button class="btn btn-primary" type="button" data-co-ok>' + icon('check') + 'Speichern</button>',
@@ -5401,8 +5496,12 @@
           });
         },
         'ev-edit': () => go('#/termin/' + ev.id + '/bearbeiten'),
+        'game-plays': () => pickPlaysSheet(ev.plays.map((x) => x.id), (plays) => {
+          cloud.driver.db.update(teamPath('events/' + ev.id), { plays, updatedAt: Date.now() }).catch(writeError);
+          toast(plays.length ? plural(plays.length, 'Spielzug', 'Spielzüge') + ' fürs Spiel gespeichert' : 'Spielzüge entfernt');
+        }),
         'ev-cancel': async () => {
-          const ok = await confirmDialog({ title: 'Training absagen?', text: 'Der Termin bleibt sichtbar und ist als „Abgesagt“ markiert. Tipp: Danach über „Termin teilen“ im Team-Chat Bescheid geben.', ok: 'Absagen', danger: true });
+          const ok = await confirmDialog({ title: kindWord(ev) + ' absagen?', text: 'Der Termin bleibt sichtbar und ist als „Abgesagt“ markiert. Tipp: Danach über „Termin teilen“ im Team-Chat Bescheid geben.', ok: 'Absagen', danger: true });
           if (ok) cloud.driver.db.update(teamPath('events/' + ev.id), { cancelled: true, updatedAt: Date.now() }).catch(writeError);
         },
         'ev-uncancel': () => cloud.driver.db.update(teamPath('events/' + ev.id), { cancelled: false, updatedAt: Date.now() }).catch(writeError),
@@ -5504,37 +5603,58 @@
   }
 
   function viewEventForm(id) {
-    const base = { title: id ? 'Termin bearbeiten' : 'Training ansetzen', back: id ? '#/termin/' + id : '#/team', tab: 'tm-events' };
+    const base = { title: id ? 'Termin bearbeiten' : 'Termin ansetzen', back: id ? '#/termin/' + id : '#/team', tab: 'tm-events' };
     const g = teamGuard(base);
     if (g) return g;
     if (!isCoachRole()) return messageView('Nur für Coaches', 'Termine ansetzen und bearbeiten können Coaches und Admins.', '#/team');
     const ev = id ? getEvent(id) : null;
     if (id && !ev) return Object.assign(messageView('Termin nicht gefunden', 'Diesen Termin gibt es nicht (mehr).', '#/team'), { cloudRefresh: ['events'] });
-    const last = cloud.events.slice().sort((a, b) => a.createdAt - b.createdAt).pop();
-    const d = ev || {
-      title: (last && last.title) || 'Training', date: todayISO(), time: (last && last.time) || state.settings.lastStartTime || '19:00',
-      duration: (last && last.duration) || state.settings.defaultDuration || 90, place: (last && last.place) || '', note: '', responsibleId: '',
-      coaches: (last && last.coaches) || []
+    const lastOf = (k) => cloud.events.filter((e) => e.kind === k).sort((a, b) => a.createdAt - b.createdAt).pop();
+    const lastTr = lastOf('training');
+    const lastGame = lastOf('game');
+    // Vorgaben je Art – übernommen, solange das Feld nicht selbst geändert wurde
+    const defs = {
+      training: {
+        title: (lastTr && lastTr.title) || 'Training', time: (lastTr && lastTr.time) || state.settings.lastStartTime || '19:00',
+        duration: (lastTr && lastTr.duration) || state.settings.defaultDuration || 90, place: (lastTr && lastTr.place) || ''
+      },
+      game: {
+        title: 'Spiel', time: (lastGame && lastGame.time) || (lastTr && lastTr.time) || '14:00',
+        duration: (lastGame && lastGame.duration) || 120, place: ''
+      }
     };
+    const d = ev || Object.assign({ kind: 'training', date: todayISO(), note: '', responsibleId: '', opponent: '', plays: [],
+      coaches: (lastTr && lastTr.coaches) || [] }, defs.training);
+    const game0 = isGame(d);
     const opt = (val, label, cur) => '<option value="' + esc(val) + '"' + (val === cur ? ' selected' : '') + '>' + esc(label) + '</option>';
     const trs = state.trainings.filter((t) => t.items.length).sort((a, b) => b.updatedAt - a.updatedAt);
     const planCur = ev && ev.plan ? '__keep' : '';
     const following = ev ? seriesFrom(ev) : [];
     const startWd = (isoToDate(d.date) || new Date()).getDay();
-    const html = '<form class="form" id="ev-form" novalidate><div class="form-error" id="form-error" role="alert" tabindex="-1" hidden></div>' +
+    const places = knownPlaces();
+    const html = '<form class="form' + (game0 ? ' is-game' : '') + '" id="ev-form" novalidate><div class="form-error" id="form-error" role="alert" tabindex="-1" hidden></div>' +
       '<section class="form-group">' +
+      '<div class="field"><span>Art</span><div class="segmented ev-kind" id="ev-kind" role="group" aria-label="Art des Termins">' + Object.keys(KINDS).map((k) =>
+        '<button type="button" data-kind="' + k + '" class="' + ((k === 'game') === game0 ? 'is-active' : '') + '" aria-pressed="' + ((k === 'game') === game0) + '">' + icon(KINDS[k].icon) + esc(KINDS[k].label) + '</button>').join('') +
+      '</div><input type="hidden" name="kind" value="' + (game0 ? 'game' : 'training') + '"></div>' +
+      '<label class="field k-game"><span>Gegner</span><input name="opponent" maxlength="80" autocomplete="off" placeholder="Name des gegnerischen Teams" value="' + esc(d.opponent || '') + '"></label>' +
       '<label class="field"><span>Titel</span><input name="title" maxlength="120" autocomplete="off" value="' + esc(d.title) + '"></label>' +
-      '<div class="grid-2"><label class="field"><span id="ev-date-label">Datum *</span><input name="date" type="date" value="' + esc(d.date) + '"></label>' +
-      '<label class="field"><span>Beginn</span><input name="time" type="time" value="' + esc(d.time) + '"></label></div>' +
-      '<div class="grid-2"><label class="field"><span>Dauer (Min.)</span><input name="duration" type="number" inputmode="numeric" min="15" max="300" value="' + d.duration + '"></label>' +
-      '<label class="field"><span>Ort</span><input name="place" maxlength="120" autocomplete="off" placeholder="z. B. Halle" value="' + esc(d.place) + '"></label></div>' +
-      '<label class="field"><span>Verantwortlich fürs Training</span><select name="responsible">' + opt('', 'Noch offen', d.responsibleId) +
+      '<label class="field"><span id="ev-date-label">Datum *</span><input name="date" type="date" value="' + esc(d.date) + '"></label>' +
+      '<div class="grid-2"><label class="field"><span>Beginn</span><input name="time" type="time" value="' + esc(d.time) + '"></label>' +
+      '<label class="field"><span>Dauer (Min.)</span><input name="duration" type="number" inputmode="numeric" min="15" max="300" value="' + d.duration + '"></label></div>' +
+      '<label class="field"><span>Ort</span><input name="place" maxlength="120" autocomplete="off" list="ev-places" placeholder="Halle oder Adresse" value="' + esc(d.place) + '"></label>' +
+      (places.length ? '<datalist id="ev-places">' + places.map((x) => '<option value="' + esc(x) + '"></option>').join('') + '</datalist>' : '') +
+      '<p class="field-link" id="ev-map-link"' + (d.place ? '' : ' hidden') + '><a href="' + esc(d.place ? mapsUrl(d.place) : '#') + '" target="_blank" rel="noopener">' + icon('pin') + 'Ort auf Google Maps prüfen</a></p>' +
+      '<label class="field"><span>Verantwortlich fürs <span class="k-training">Training</span><span class="k-game">Spiel</span></span><select name="responsible">' + opt('', 'Noch offen', d.responsibleId) +
       cloud.members.map((m) => opt(m.uid, m.name + (m.role !== 'player' ? ' (' + ROLES[m.role] + ')' : ''), d.responsibleId)).join('') + '</select>' +
-      '<small>Diese Person sieht den Trainingsvorschlag und legt den Plan fest.</small></label>' +
-      '<fieldset class="field"><legend>Coaches beim Training</legend>' + coachChips(d.coaches.map((c) => c.id)) +
-      '<small>Mehrere möglich – auch Spieler/innen. Wer coacht, zählt beim Trainingsvorschlag nicht als Spieler.</small></fieldset>' +
+      '<small class="k-training">Diese Person sieht den Trainingsvorschlag und legt den Plan fest.</small><small class="k-game">Diese Person organisiert das Spiel, z. B. Treffpunkt und Material.</small></label>' +
+      '<fieldset class="field"><legend>Coaches</legend>' + coachChips(d.coaches.map((c) => c.id)) +
+      '<small>Mehrere möglich – auch Spieler/innen.<span class="k-training"> Wer coacht, zählt beim Trainingsvorschlag nicht als Spieler.</span></small></fieldset>' +
+      '<div class="field k-game"><span>Spielzüge aus dem Playbook</span><div id="ev-plays" class="ev-plays"></div>' +
+      '<div><button class="btn btn-sm" type="button" id="ev-plays-btn">' + icon('layers') + 'Spielzüge wählen</button></div>' +
+      '<small>Alle im Team sehen die gewählten Spielzüge im Termin und können sie Schritt für Schritt anschauen.</small></div>' +
       '<label class="field"><span>Info fürs Team</span><textarea name="note" rows="3" maxlength="1000" placeholder="z. B. Bitte Helm und Handschuhe mitnehmen">' + esc(d.note) + '</textarea></label>' +
-      '<label class="field"><span>Trainingsplan</span><select name="plan">' +
+      '<label class="field k-training"><span>Trainingsplan</span><select name="plan">' +
       (ev && ev.plan ? opt('__keep', 'Aktuellen Plan behalten: ' + (ev.plan.title || ev.title), planCur) : '') +
       opt('', ev && ev.plan ? 'Plan entfernen (Vorschlag der App)' : 'Vorschlag der App (automatisch)', planCur) +
       opt('__new', 'Selbst zusammenstellen (Baustein-Modus)', planCur) +
@@ -5557,6 +5677,58 @@
       html,
       mount(root) {
         const form = $('#ev-form', root);
+        // Art: Training oder Spiel – Vorgaben wechseln mit, solange das Feld nicht selbst geändert wurde
+        const touched = new Set();
+        const kindIn = form.elements.kind;
+        const autoTitle = () => {
+          if (touched.has('title')) return;
+          const cur = form.elements.title.value.trim();
+          if (ev && [defs.training.title, 'Training', 'Spiel', ''].indexOf(cur) < 0 && !/^Spiel gegen /.test(cur)) return;
+          const opp = str(form.elements.opponent.value, 80);
+          form.elements.title.value = kindIn.value === 'game' ? (opp ? 'Spiel gegen ' + opp : defs.game.title) : defs.training.title;
+        };
+        $('#ev-kind', form).addEventListener('click', (e) => {
+          const b = e.target.closest('[data-kind]');
+          if (!b || b.getAttribute('data-kind') === kindIn.value) return;
+          const k = b.getAttribute('data-kind');
+          kindIn.value = k;
+          $$('#ev-kind [data-kind]', form).forEach((x) => { const on = x === b; x.classList.toggle('is-active', on); x.setAttribute('aria-pressed', String(on)); });
+          form.classList.toggle('is-game', k === 'game');
+          if (!ev) ['time', 'duration', 'place'].forEach((f) => { if (!touched.has(f)) form.elements[f].value = defs[k][f]; });
+          autoTitle();
+          mapLink();
+        });
+        form.addEventListener('input', (e) => {
+          const n = e.target.name;
+          if (['title', 'time', 'duration', 'place'].indexOf(n) >= 0) touched.add(n);
+          if (n === 'opponent') autoTitle();
+          if (n === 'place') mapLink();
+        });
+        // Ort: Link zu Google Maps
+        function mapLink() {
+          const v = form.elements.place.value.trim();
+          const box = $('#ev-map-link', form);
+          box.hidden = !v;
+          if (v) box.querySelector('a').href = mapsUrl(v);
+        }
+        // Spielzüge fürs Spiel
+        let selPlays = (d.plays || []).slice();
+        function renderPlays() {
+          const box = $('#ev-plays', form);
+          box.innerHTML = selPlays.length
+            ? '<ul class="ev-play-list">' + selPlays.map((x) => '<li class="' + SIDES[x.side].cls + '">' + icon(SIDES[x.side].icon) + '<span>' + esc(x.name) + '</span>' +
+              '<button class="icon-btn" type="button" data-rm-play="' + esc(x.id) + '" aria-label="' + esc(x.name) + ' entfernen">' + icon('x') + '</button></li>').join('') + '</ul>'
+            : '<p class="small muted">Noch keine Spielzüge gewählt.</p>';
+          $('#ev-plays-btn', form).lastChild.textContent = selPlays.length ? 'Spielzüge ändern' : 'Spielzüge wählen';
+        }
+        $('#ev-plays', form).addEventListener('click', (e) => {
+          const b = e.target.closest('[data-rm-play]');
+          if (!b) return;
+          selPlays = selPlays.filter((x) => x.id !== b.getAttribute('data-rm-play'));
+          renderPlays();
+        });
+        $('#ev-plays-btn', form).addEventListener('click', () => pickPlaysSheet(selPlays.map((x) => x.id), (plays) => { selPlays = plays; renderPlays(); }));
+        renderPlays();
         // Serie: Vorschau aller Daten; einzelne Daten (z. B. Ferien) lassen sich abwählen
         const excluded = new Set();
         let wdTouched = false;
@@ -5629,8 +5801,13 @@
             }
           }
           const respId = String(fd.get('responsible') || '');
+          const kind = fd.get('kind') === 'game' ? 'game' : 'training';
+          const game = kind === 'game';
           const data = {
-            title: str(fd.get('title'), 120) || 'Training',
+            kind,
+            title: str(fd.get('title'), 120) || KINDS[kind].label,
+            opponent: game ? str(fd.get('opponent'), 80) : '',
+            plays: game ? selPlays : [],
             date,
             time: /^\d{1,2}:\d{2}$/.test(fd.get('time') || '') ? fd.get('time') : '',
             duration: clampInt(fd.get('duration'), 15, 300, 90),
@@ -5642,7 +5819,7 @@
             updatedAt: Date.now()
           };
           // Trainingsplan: null = nicht ändern, '' = kein fester Plan, sonst JSON
-          const planSel = String(fd.get('plan') || '');
+          const planSel = game ? (ev ? '__keep' : '') : String(fd.get('plan') || '');
           const buildNew = planSel === '__new';
           let planJson = buildNew || planSel === '__keep' ? null : '';
           if (planSel.indexOf('t:') === 0) {
@@ -5683,7 +5860,7 @@
             }, seriesId ? { seriesId, seriesInfo } : {}) });
           });
           db.batch(ops).catch(writeError);
-          toast(n > 1 ? n + ' Termine angesetzt' + (planJson ? ' – Plan beim ersten' : '') : 'Training angesetzt');
+          toast(n > 1 ? n + ' Termine angesetzt' + (planJson ? ' – Plan beim ersten' : '') : KINDS[kind].label + ' angesetzt');
           go(n > 1 && !buildNew ? '#/team' : '#/termin/' + firstId, true);
           if (buildNew) openEventBuilder(Object.assign({ id: firstId }, data, { date: dates[0] }), { items: [] });
         });
