@@ -1289,3 +1289,8 @@ a.notice > div { flex: 1; min-width: 0; }
 .plan-card.is-suggestion { border-color: var(--pc, var(--accent)); border-width: 2px; }
 .plan-card.is-suggestion .eyebrow { color: var(--pc-ink, var(--accent)); }
 @media (max-width: 380px) { .rq { width: 38px; height: 38px; } .rsvp-quick { gap: 4px; } }
+
+.plan-notes { margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); font-size: 15px; white-space: normal; }
+.ev-link { border: 1px solid var(--accent); }
+.ev-link .link-btn { display: inline; margin-top: 2px; }
+.sheet-sub { margin: 14px 0 4px; font-size: 12px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3); }

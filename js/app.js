@@ -308,6 +308,9 @@
     const t = normalizeTraining(d);
     t.title = str(d.title, 120);
     t.editingId = isId(d.editingId) ? d.editingId : null;
+    const fe = d.forEvent;
+    t.forEvent = !t.editingId && fe && typeof fe === 'object' && isId(fe.teamId) && isId(fe.eventId)
+      ? { teamId: fe.teamId, eventId: fe.eventId, label: str(fe.label, 160) } : null;
     return t;
   }
   function normalizeGenResult(r) {
@@ -1761,6 +1764,7 @@
       timelineHtml(r.items, { swap: true }) +
       '<p class="hint">' + icon('dice') + 'Auf den Würfel tippen, um einen einzelnen Drill zu tauschen.</p>' +
       '<div class="sticky-actions btn-row"><button class="btn" type="button" data-action="gen-edit">' + icon('edit') + 'Anpassen</button>' +
+      (plannableEvents().length ? '<button class="btn" type="button" data-action="gen-event">' + icon('calendar') + 'Für Termin</button>' : '') +
       '<button class="btn btn-primary" type="button" data-action="gen-save">' + icon('check') + 'Speichern</button></div>' +
       '</section>';
   }
@@ -1933,7 +1937,11 @@
         'gen-run': run,
         'gen-swap': (el) => swap(el.getAttribute('data-uid')),
         'gen-edit': toBuilder,
-        'gen-save': openSaveSheet
+        'gen-save': openSaveSheet,
+        'gen-event': () => {
+          const r = state.genResult;
+          if (r) pickEventForPlan((ev) => makeEventPlan(r.title, r.focus, r.targetDuration || ev.duration, r.items));
+        }
       }
     };
   }
@@ -1952,11 +1960,14 @@
   function viewBuilder() {
     const d0 = state.draft || normalizeDraft({ title: '', time: state.settings.lastStartTime || '', targetDuration: state.settings.defaultDuration, items: [] });
     const editingT = d0.editingId ? getTraining(d0.editingId) : null;
+    const evLink = d0.forEvent;
     let root = null;
     let activeUid = null;
     const cur = () => state.draft || d0;
 
     const html = (editingT ? '<div class="notice">' + icon('edit') + '<div>Du bearbeitest <b>' + esc(editingT.title) + '</b>. Speichern überschreibt das Training.</div></div>' : '') +
+      (evLink ? '<div class="notice ev-link">' + icon('calendar') + '<div>Plan für den Termin <b>' + esc(evLink.label) + '</b>. ' +
+        '„Für Termin festlegen“ übernimmt ihn direkt – alle im Team sehen ihn dann. <button class="link-btn" type="button" data-action="b-unlink">Verknüpfung lösen</button></div></div>' : '') +
       '<section class="card">' +
       '<label class="field"><span>Titel</span><input id="b-title" maxlength="120" autocomplete="off" placeholder="' + esc(defaultTitle(d0.date)) + '" value="' + esc(d0.title) + '"></label>' +
       '<div class="grid-3">' +
@@ -2020,8 +2031,11 @@
     function renderActions() {
       const d = state.draft;
       const has = d && (d.items.length || d.editingId);
+      const linked = !!(d ? d.forEvent : evLink);
+      const toEvent = !linked && d && d.items.length && plannableEvents().length;
       const html = (has ? '<button class="btn" type="button" data-action="b-clear">' + icon(d.editingId ? 'x' : 'trash') + (d.editingId ? 'Verwerfen' : 'Leeren') + '</button>' : '') +
-        '<button class="btn btn-primary" type="button" data-action="b-save"' + (d && d.items.length ? '' : ' disabled') + '>' + icon('check') + 'Speichern</button>';
+        (toEvent ? '<button class="btn" type="button" data-action="b-event">' + icon('calendar') + 'Für Termin</button>' : '') +
+        '<button class="btn btn-primary" type="button" data-action="b-save"' + (d && d.items.length ? '' : ' disabled') + '>' + icon('check') + (linked ? 'Für Termin festlegen' : 'Speichern') + '</button>';
       // Nur bei Änderungen neu aufbauen – sonst geht ein Tipp auf „Speichern“ direkt nach dem Tippen verloren
       const el = $('#b-actions', root);
       if (html === actionsHtml && el.firstChild) return;
@@ -2314,6 +2328,25 @@
     async function saveDraft() {
       const d = state.draft;
       if (!d || !d.items.length) { toast('Füge zuerst Drills hinzu'); return; }
+      if (d.forEvent) {
+        const fe = d.forEvent;
+        const ev = cloud.user && cloud.teamId === fe.teamId ? getEvent(fe.eventId) : null;
+        if (ev && canPlanEvent(ev)) {
+          setEventPlan(ev, makeEventPlan(str(d.title, 120) || ev.title, d.focus, d.targetDuration || ev.duration, d.items, d.notes));
+          state.draft = null;
+          save();
+          toast('Plan festgelegt – alle im Team sehen ihn jetzt.');
+          afterSaveNavigate('#/termin/' + ev.id);
+          return;
+        }
+        const ok = await confirmDialog({
+          title: 'Termin nicht verfügbar',
+          text: 'Für „' + fe.label + '“ kannst du den Plan gerade nicht festlegen (Termin gelöscht, abgesagt oder anderes Team aktiv). Stattdessen in „Meine Trainings“ speichern?',
+          ok: 'In Meine Trainings'
+        });
+        if (!ok) return;
+        d.forEvent = null;
+      }
       const wasEditing = !!(d.editingId && getTraining(d.editingId));
       const t = saveTrainingFromPlan(Object.assign({}, d, { title: str(d.title, 120) || defaultTitle(d.date) }), d.editingId);
       state.draft = null;
@@ -2331,16 +2364,17 @@
         danger: true
       });
       if (!ok) return;
+      const back = d.forEvent ? '#/termin/' + d.forEvent.eventId : '';
       state.draft = null;
       save();
-      refresh();
+      if (back) goBack(back); else refresh();
     }
 
     const view = {
-      title: editingT ? 'Training bearbeiten' : 'Baustein-Modus',
-      subtitle: editingT ? editingT.title : 'Training selbst zusammenstellen',
+      title: editingT ? 'Training bearbeiten' : evLink ? 'Plan für Termin' : 'Baustein-Modus',
+      subtitle: editingT ? editingT.title : evLink ? evLink.label : 'Training selbst zusammenstellen',
       docTitle: 'Bausteine',
-      back: editingT ? '#/trainings/' + editingT.id : undefined,
+      back: editingT ? '#/trainings/' + editingT.id : evLink ? '#/termin/' + evLink.eventId : undefined,
       actions: [SETTINGS_ACTION],
       html,
       mount(r) {
@@ -2380,7 +2414,20 @@
         'b-dup': () => duplicate(activeUid),
         'b-remove': () => removeItem(activeUid),
         'b-save': saveDraft,
-        'b-clear': clearDraft
+        'b-clear': clearDraft,
+        'b-unlink': () => {
+          if (state.draft) { state.draft.forEvent = null; save(); }
+          toast('Verknüpfung gelöst – „Speichern“ legt das Training in „Meine Trainings“ ab.');
+          refresh();
+        },
+        'b-event': () => {
+          const d = state.draft;
+          if (!d || !d.items.length) return;
+          pickEventForPlan(
+            (ev) => makeEventPlan(str(d.title, 120) || ev.title, d.focus, d.targetDuration || ev.duration, d.items, d.notes),
+            (ev) => { state.draft = null; save(); toast('Plan festgelegt – alle im Team sehen ihn jetzt.'); go('#/termin/' + ev.id); }
+          );
+        }
       }
     };
     return view;
@@ -2469,6 +2516,7 @@
         : '<div class="notice warn">' + icon('warn') + '<div>Dieses Training hat noch keine Elemente.</div></div>') +
       (running ? '<a class="resume-link no-print" href="#/live/' + id + '" data-action="live-restart">Von vorne beginnen</a>' : '') +
       '<div class="btn-row no-print"><button class="btn" type="button" data-action="t-edit">' + icon('edit') + 'Bearbeiten</button>' +
+      (t.items.length && plannableEvents().length ? '<button class="btn" type="button" data-action="t-event">' + icon('calendar') + 'Für Termin</button>' : '') +
       '<button class="btn" type="button" data-action="t-share">' + icon('share') + 'Teilen</button></div>' +
       (t.notes ? sectionCard('Notizen', 'note', '<p>' + nl2br(t.notes) + '</p>', 'notes') : '') +
       '<div class="section-title"><span>Ablauf</span><label class="mini-switch no-print"><input type="checkbox" id="expl-toggle"' + (showExpl ? ' checked' : '') + '>Erklärungen</label></div>' +
@@ -2521,6 +2569,7 @@
           go('#/baustein');
         },
         't-share': () => shareText(t.title, trainingText(t)),
+        't-event': () => pickEventForPlan((ev) => planFromTraining(t, ev)),
         't-menu': () => openSheet({
           title: t.title,
           body: '<div class="menu-list">' + menuItem('t-print', 'print', 'Drucken / als PDF') +
@@ -3777,6 +3826,7 @@
       title: str(p.title, 120),
       focus: FOCUS_INFO[p.focus] ? p.focus : '',
       targetDuration: clampInt(p.targetDuration, 0, 300, 0),
+      notes: str(p.notes, 3000),
       items: normalizeItems(p.items),
       drills: (Array.isArray(p.drills) ? p.drills : []).slice(0, 60).map(normalizeDrill)
     };
@@ -4452,11 +4502,85 @@
     return { info: f, roster: ro, result: r, goalies };
   }
 
-  function makeEventPlan(title, focus, targetDuration, items) {
+  function makeEventPlan(title, focus, targetDuration, items, notes) {
     const its = normalizeItems(cloneItems(items));
     const ids = Array.from(new Set(its.filter((x) => x.type === 'drill').map((x) => x.drillId)));
     const drills = ids.map(getDrill).filter((d) => d && !d.isDefault).map(stripDrill);
-    return { title, focus: focus || '', targetDuration, items: its, drills };
+    return { title, focus: focus || '', targetDuration, notes: str(notes, 3000), items: its, drills };
+  }
+  const planFromTraining = (t, ev) => makeEventPlan(t.title, t.focus, t.targetDuration || ev.duration, t.items, t.notes);
+
+  /** Darf ich den Plan dieses Termins festlegen? (Coach/Admin oder verantwortliche Person) */
+  function canPlanEvent(ev) {
+    return !!ev && inTeam() && !ev.cancelled && (isCoachRole() || ev.responsibleId === cloud.user.uid);
+  }
+  function plannableEvents() {
+    if (!inTeam()) return [];
+    const today = todayISO();
+    return cloud.events.filter((e) => e.date >= today && canPlanEvent(e));
+  }
+  const eventLabel = (ev) => ev.title + ', ' + fmtDateShort(ev.date) + (ev.time ? ' · ' + ev.time : '');
+
+  /**
+   * Einen Plan (gespeichertes Training, Zufalls-Ergebnis, Entwurf) einem kommenden Termin zuweisen.
+   * getPlan(ev) liefert den Plan, onDone(ev) läuft danach (sonst Hinweis mit „Ansehen“).
+   */
+  function pickEventForPlan(getPlan, onDone) {
+    const evs = plannableEvents();
+    if (!evs.length) { toast('Kein kommender Termin, für den du den Plan festlegen kannst.'); return; }
+    openSheet({
+      title: 'Für welchen Termin?',
+      tall: evs.length > 5,
+      body: '<p class="small muted">Der Plan steht danach im Termin – alle im Team sehen ihn.</p><div class="menu-list">' +
+        evs.map((e) => '<button class="menu-item" type="button" data-ev="' + e.id + '">' + icon('calendar') + '<span>' + esc(e.title) + ' · ' + esc(fmtDateShort(e.date)) +
+          '<small>' + esc([e.time, e.plan ? 'hat schon einen Plan' : 'noch kein Plan', e.responsibleId === cloud.user.uid ? 'du leitest' : ''].filter(Boolean).join(' · ')) + '</small></span></button>').join('') + '</div>',
+      onMount(el) {
+        el.addEventListener('click', (e) => {
+          const b = e.target.closest('[data-ev]');
+          if (!b) return;
+          const ev = getEvent(b.getAttribute('data-ev'));
+          if (!ev) return;
+          closeSheet(async () => {
+            if (ev.plan) {
+              const ok = await confirmDialog({ title: 'Plan ersetzen?', text: '„' + eventLabel(ev) + '“ hat schon einen Trainingsplan. Durch diesen ersetzen?', ok: 'Ersetzen' });
+              if (!ok) return;
+            }
+            const plan = getPlan(ev);
+            if (!plan) return;
+            setEventPlan(ev, plan);
+            if (onDone) onDone(ev);
+            else toast('Plan für ' + fmtDateShort(ev.date) + ' festgelegt', { action: 'Ansehen', onAction: () => go('#/termin/' + ev.id) });
+          });
+        });
+      }
+    });
+  }
+
+  /** Baustein-Modus für den Plan eines Termins öffnen; „Für Termin festlegen“ übernimmt ihn dort direkt. */
+  async function openEventBuilder(ev, src) {
+    const d = state.draft;
+    if (d && d.forEvent && d.forEvent.eventId === ev.id && d.items.length) {
+      toast('Weiter mit deinem Entwurf für diesen Termin');
+      go('#/baustein');
+      return;
+    }
+    if (d && (d.items.length || d.editingId)) {
+      const ok = await confirmDialog({
+        title: 'Entwurf ersetzen?',
+        text: 'Im Baustein-Modus liegt schon ein Entwurf' + (d.items.length ? ' mit ' + plural(d.items.length, 'Element', 'Elementen') : '') + '. Verwerfen und den Plan für diesen Termin zusammenstellen?',
+        ok: 'Ersetzen',
+        danger: true
+      });
+      if (!ok) return;
+    }
+    src = src || {};
+    state.draft = normalizeDraft({
+      title: src.title || ev.title, date: ev.date, time: ev.time, targetDuration: src.targetDuration || ev.duration,
+      focus: src.focus || '', source: src.source || 'baustein', notes: src.notes || '', items: cloneItems(src.items || []),
+      forEvent: { teamId: cloud.teamId, eventId: ev.id, label: eventLabel(ev) }
+    });
+    save();
+    go('#/baustein');
   }
   function setEventPlan(ev, plan) {
     cloud.driver.db.update(teamPath('events/' + ev.id), {
@@ -5045,7 +5169,7 @@
     const g = teamGuard(base);
     if (g) return g;
     const ev = getEvent(id);
-    if (!ev) return messageView('Termin nicht gefunden', 'Diesen Termin gibt es nicht (mehr), oder er liegt länger zurück.', '#/team');
+    if (!ev) return Object.assign(messageView('Termin nicht gefunden', 'Diesen Termin gibt es nicht (mehr), oder er liegt länger zurück.', '#/team'), { cloudRefresh: ['events'] });
     const me = cloud.user.uid;
     const mine = ev.rsvp[me];
     const ro = rosterOf(ev);
@@ -5085,10 +5209,12 @@
         html += '<section class="card plan-card"><div class="plan-head"><div><div class="eyebrow">Trainingsplan</div><h2>' + esc(ev.plan.title || ev.title) + '</h2>' +
           '<div class="meta"><span>' + icon('clock') + fmtMin(planTotal(items)) + '</span><span>' + icon('list') + plural(countDrills(items), 'Drill', 'Drills') + '</span>' + focusBadge(ev.plan.focus) +
           (ev.planBy ? '<span>von ' + esc(firstName(ev.planBy)) + '</span>' : '') + '</div></div></div>' + mixHtml(items) +
+          (ev.plan.notes ? '<p class="plan-notes">' + nl2br(ev.plan.notes) + '</p>' : '') +
           '<div class="btn-row"><button class="btn btn-primary" type="button" data-action="plan-live">' + icon('play') + 'Live starten</button>' +
           '<button class="btn" type="button" data-action="plan-copy">' + icon('copy') + 'In meine Trainings</button></div>' +
-          (canPlan ? '<div class="btn-row"><button class="btn btn-ghost btn-sm" type="button" data-action="plan-pick">' + icon('clipboard') + 'Anderes Training</button>' +
-            '<button class="btn btn-ghost btn-sm danger-text" type="button" data-action="plan-clear">' + icon('trash') + 'Plan entfernen</button></div>' : '') + '</section>' +
+          (canPlan ? '<div class="btn-row"><button class="btn btn-ghost btn-sm" type="button" data-action="plan-edit">' + icon('edit') + 'Plan bearbeiten</button>' +
+            '<button class="btn btn-ghost btn-sm" type="button" data-action="plan-pick">' + icon('clipboard') + 'Anderes Training</button>' +
+            '<button class="btn btn-ghost btn-sm danger-text" type="button" data-action="plan-clear">' + icon('trash') + 'Entfernen</button></div>' : '') + '</section>' +
           '<div class="section-title"><span>Ablauf</span><label class="mini-switch"><input type="checkbox" id="expl-toggle"' + (planView.expl ? ' checked' : '') + '>Erklärungen</label></div>' +
           '<div id="t-timeline" class="' + (planView.expl ? 'show-expl' : '') + '">' + timelineHtml(items, { time: ev.time, expl: true }) + '</div>';
       } else {
@@ -5105,7 +5231,7 @@
           (canPlan
             ? '<div class="btn-row"><button class="btn btn-primary" type="button" data-action="sug-adopt">' + icon('check') + 'Als Plan festlegen</button>' +
               '<button class="btn" type="button" data-action="sug-builder">' + icon('edit') + 'Anpassen</button></div>' +
-              '<div class="btn-row"><button class="btn btn-ghost btn-sm" type="button" data-action="plan-pick">' + icon('clipboard') + 'Eigenes Training wählen</button></div>'
+              '<div class="btn-row"><button class="btn btn-ghost btn-sm" type="button" data-action="plan-pick">' + icon('clipboard') + 'Eigenen Plan wählen oder erstellen</button></div>'
             : '<p class="hint">' + icon('info') + (resp ? esc(firstName(resp)) + ' legt' : 'Die verantwortliche Person legt') + ' den Plan fest. Bis dahin siehst du hier den Vorschlag.</p>') +
           '</section>' +
           '<div class="section-title"><span>Ablauf (Vorschlag)</span><label class="mini-switch"><input type="checkbox" id="expl-toggle"' + (planView.expl ? ' checked' : '') + '>Erklärungen</label></div>' +
@@ -5125,21 +5251,24 @@
     function pickTraining() {
       const ts = state.trainings.filter((t) => t.items.length && t.id !== 'ev-' + ev.id).sort((a, b) => b.updatedAt - a.updatedAt);
       openSheet({
-        title: 'Training als Plan wählen',
-        tall: true,
-        body: ts.length
-          ? '<p class="small muted">Aus „Meine Trainings“. Tipp: Im Baustein-Modus zusammenstellen, speichern und hier auswählen.</p><div class="menu-list">' +
-            ts.map((t) => '<button class="menu-item" type="button" data-pick-t="' + t.id + '">' + icon('clipboard') + '<span>' + esc(t.title) +
+        title: 'Plan für ' + fmtDateShort(ev.date),
+        tall: ts.length > 3,
+        body: '<div class="menu-list">' +
+          '<button class="menu-item" type="button" data-pick-new>' + icon('blocks') + '<span>Selbst zusammenstellen<small>Im Baustein-Modus – „Für Termin festlegen“ übernimmt ihn direkt</small></span></button></div>' +
+          '<p class="sheet-sub">Aus „Meine Trainings“</p>' +
+          (ts.length
+            ? '<div class="menu-list">' + ts.map((t) => '<button class="menu-item" type="button" data-pick-t="' + t.id + '">' + icon('clipboard') + '<span>' + esc(t.title) +
               '<small>' + esc([t.date ? fmtDateShort(t.date) : '', fmtMin(planTotal(t.items)), plural(countDrills(t.items), 'Drill', 'Drills')].filter(Boolean).join(' · ')) + '</small></span></button>').join('') + '</div>'
-          : '<div class="empty compact"><p>Du hast noch keine gespeicherten Trainings. Stelle eins im Baustein-Modus zusammen oder würfle eins.</p><div class="btn-row"><a class="btn" href="#/baustein">' + icon('blocks') + 'Baustein-Modus</a></div></div>',
+            : '<p class="small muted">Noch keine gespeicherten Trainings. Würfle eins im Zufalls-Training oder stelle es selbst zusammen.</p>'),
         onMount(el) {
           el.addEventListener('click', (e) => {
+            if (e.target.closest('[data-pick-new]')) { closeSheet(() => openEventBuilder(ev, { items: [] })); return; }
             const b = e.target.closest('[data-pick-t]');
             if (!b) return;
             const t = getTraining(b.getAttribute('data-pick-t'));
             if (!t) return;
             closeSheet(() => {
-              setEventPlan(ev, makeEventPlan(t.title, t.focus, t.targetDuration || ev.duration, t.items));
+              setEventPlan(ev, planFromTraining(t, ev));
               toast('Plan festgelegt – alle im Team sehen ihn jetzt.');
             });
           });
@@ -5201,19 +5330,12 @@
           setEventPlan(ev, makeEventPlan(ev.title, sug.result.focus, ev.duration, sug.result.items));
           toast('Plan festgelegt – alle im Team sehen ihn jetzt.');
         },
-        'sug-builder': async () => {
-          if (!sug) return;
-          if (state.draft && state.draft.items.length) {
-            const ok = await confirmDialog({ title: 'Entwurf ersetzen?', text: 'Im Baustein-Modus liegt schon ein Entwurf. Durch diesen Vorschlag ersetzen?', ok: 'Ersetzen', danger: true });
-            if (!ok) return;
-          }
-          state.draft = normalizeDraft({
-            title: ev.title + ' ' + fmtDateShort(ev.date), date: ev.date, time: ev.time, targetDuration: ev.duration,
-            focus: sug.result.focus, source: 'zufall', items: cloneItems(sug.result.items)
-          });
-          save();
-          toast('Nach dem Speichern hier unter „Eigenes Training wählen“ als Plan festlegen.', { duration: 7000 });
-          go('#/baustein');
+        'sug-builder': () => {
+          if (sug) openEventBuilder(ev, { focus: sug.result.focus, source: 'zufall', items: sug.result.items });
+        },
+        'plan-edit': () => {
+          const pl = ev.plan;
+          if (pl) openEventBuilder(ev, { title: pl.title, focus: pl.focus, targetDuration: pl.targetDuration, notes: pl.notes, items: pl.items });
         },
         'plan-pick': pickTraining,
         'plan-clear': async () => {
@@ -5245,17 +5367,25 @@
       duration: (last && last.duration) || state.settings.defaultDuration || 90, place: (last && last.place) || '', note: '', responsibleId: ''
     };
     const opt = (val, label, cur) => '<option value="' + esc(val) + '"' + (val === cur ? ' selected' : '') + '>' + esc(label) + '</option>';
+    const trs = state.trainings.filter((t) => t.items.length).sort((a, b) => b.updatedAt - a.updatedAt);
+    const planCur = ev && ev.plan ? '__keep' : '';
     const html = '<form class="form" id="ev-form" novalidate><div class="form-error" id="form-error" role="alert" tabindex="-1" hidden></div>' +
       '<section class="form-group">' +
       '<label class="field"><span>Titel</span><input name="title" maxlength="120" autocomplete="off" value="' + esc(d.title) + '"></label>' +
       '<div class="grid-2"><label class="field"><span>Datum *</span><input name="date" type="date" value="' + esc(d.date) + '"></label>' +
       '<label class="field"><span>Beginn</span><input name="time" type="time" value="' + esc(d.time) + '"></label></div>' +
       '<div class="grid-2"><label class="field"><span>Dauer (Min.)</span><input name="duration" type="number" inputmode="numeric" min="15" max="300" value="' + d.duration + '"></label>' +
-      '<label class="field"><span>Ort</span><input name="place" maxlength="120" autocomplete="off" placeholder="z. B. Sportplatz oder Halle" value="' + esc(d.place) + '"></label></div>' +
+      '<label class="field"><span>Ort</span><input name="place" maxlength="120" autocomplete="off" placeholder="z. B. Halle" value="' + esc(d.place) + '"></label></div>' +
       '<label class="field"><span>Verantwortlich fürs Training</span><select name="responsible">' + opt('', 'Noch offen', d.responsibleId) +
       cloud.members.map((m) => opt(m.uid, m.name + (m.role !== 'player' ? ' (' + ROLES[m.role] + ')' : ''), d.responsibleId)).join('') + '</select>' +
       '<small>Diese Person sieht den Trainingsvorschlag und legt den Plan fest.</small></label>' +
       '<label class="field"><span>Info fürs Team</span><textarea name="note" rows="3" maxlength="1000" placeholder="z. B. Bitte Helm und Handschuhe mitnehmen">' + esc(d.note) + '</textarea></label>' +
+      '<label class="field"><span>Trainingsplan</span><select name="plan">' +
+      (ev && ev.plan ? opt('__keep', 'Aktuellen Plan behalten: ' + (ev.plan.title || ev.title), planCur) : '') +
+      opt('', ev && ev.plan ? 'Plan entfernen (Vorschlag der App)' : 'Vorschlag der App (automatisch)', planCur) +
+      opt('__new', 'Selbst zusammenstellen (Baustein-Modus)', planCur) +
+      (trs.length ? '<optgroup label="Aus „Meine Trainings“">' + trs.map((t) => opt('t:' + t.id, t.title + ' · ' + fmtMin(planTotal(t.items)), planCur)).join('') + '</optgroup>' : '') +
+      '</select><small id="ev-plan-hint">' + (ev ? 'Die verantwortliche Person kann den Plan später noch ändern.' : 'Ohne festen Plan schlägt die App ein Training passend zu den Anmeldungen vor. Bei Wiederholung gilt ein gewählter Plan für den ersten Termin.') + '</small></label>' +
       (ev ? '' : '<label class="field"><span>Wiederholen</span><select name="repeat">' + opt('1', 'Nur dieses Datum', '1') +
         [4, 8, 12, 16, 20, 26].map((n) => opt(String(n), 'Jede Woche – ' + n + ' Termine', '')).join('') + '</select></label>') +
       '</section><div class="form-actions"><button class="btn" type="button" data-action="nav-back" data-fallback="' + esc(base.back) + '">Abbrechen</button>' +
@@ -5282,11 +5412,23 @@
             responsibleName: memberById(respId) ? memberById(respId).name : '',
             updatedAt: Date.now()
           };
+          // Trainingsplan: null = nicht ändern, '' = kein fester Plan, sonst JSON
+          const planSel = String(fd.get('plan') || '');
+          const buildNew = planSel === '__new';
+          let planJson = buildNew || planSel === '__keep' ? null : '';
+          if (planSel.indexOf('t:') === 0) {
+            const t = getTraining(planSel.slice(2));
+            planJson = t ? JSON.stringify(planFromTraining(t, data)) : '';
+          }
           const db = cloud.driver.db;
           if (ev) {
+            if (planJson !== null && (planJson || ev.plan)) Object.assign(data, { planJson, planBy: planJson ? myName() : '' });
             db.update(teamPath('events/' + ev.id), data).catch(writeError);
             toast('Termin gespeichert');
-            afterSaveNavigate('#/termin/' + ev.id);
+            if (buildNew) {
+              go('#/termin/' + ev.id, true);
+              openEventBuilder(Object.assign({}, ev, data), { items: [] });
+            } else afterSaveNavigate('#/termin/' + ev.id);
             return;
           }
           const n = clampInt(fd.get('repeat'), 1, 26, 1);
@@ -5296,13 +5438,16 @@
           for (let i = 0; i < n; i++) {
             const eid = 'e' + uid();
             if (!firstId) firstId = eid;
+            const withPlan = i === 0 && planJson;
             ops.push({ op: 'set', path: teamPath('events/' + eid), data: Object.assign({}, data, {
-              date: addDaysISO(date, 7 * i), cancelled: false, planJson: '', planBy: '', rsvp: {}, createdBy: cloud.user.uid, createdAt: now + i
+              date: addDaysISO(date, 7 * i), cancelled: false, planJson: withPlan ? planJson : '', planBy: withPlan ? myName() : '',
+              rsvp: {}, createdBy: cloud.user.uid, createdAt: now + i
             }) });
           }
           db.batch(ops).catch(writeError);
-          toast(n > 1 ? n + ' Termine angesetzt' : 'Training angesetzt');
-          go(n > 1 ? '#/team' : '#/termin/' + firstId, true);
+          toast(n > 1 ? n + ' Termine angesetzt' + (planJson ? ' – Plan beim ersten' : '') : 'Training angesetzt');
+          go(n > 1 && !buildNew ? '#/team' : '#/termin/' + firstId, true);
+          if (buildNew) openEventBuilder(Object.assign({ id: firstId }, data), { items: [] });
         });
       }
     });

@@ -4,7 +4,7 @@
  * Dateien kommen sofort aus dem Cache und werden im Hintergrund aktualisiert.
  * Nach einem Update auf GitHub zeigt die App beim nächsten Start „Neue Version verfügbar“.
  */
-const CACHE = 'cl-trainer-v6';
+const CACHE = 'cl-trainer-v7';
 const ASSETS = [
   './',
   './index.html',
