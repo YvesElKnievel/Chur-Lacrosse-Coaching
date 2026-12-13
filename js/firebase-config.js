@@ -20,4 +20,11 @@
  * Testmodus ohne Firebase (nur zum Ausprobieren, Daten bleiben auf diesem Gerät):
  * window.CL_FIREBASE_CONFIG = { demo: true };
  */
-window.CL_FIREBASE_CONFIG = null;
+window.CL_FIREBASE_CONFIG = {
+  apiKey: 'AIzaSyCEg_oZJioOZnR42ZC7b1iwFwO48FZinJE',
+  authDomain: 'chur-lacrosse.firebaseapp.com',
+  projectId: 'chur-lacrosse',
+  storageBucket: 'chur-lacrosse.firebasestorage.app',
+  messagingSenderId: '92436598390',
+  appId: '1:92436598390:web:4500353fc731f25a0b5957'
+};
