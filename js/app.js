@@ -10,7 +10,9 @@
  *   3. Router, Kopfzeile, Tab-Leiste, Sheets, Hinweise
  *   4. Gemeinsame Bausteine (Karten, Ablauf, Video, Teilen)
  *   5. Ansichten: Start, Drills, Drill-Detail, Drill-Formular, Zufall, Bausteine,
- *      Trainings, Training-Detail, Live-Modus, Einstellungen
+ *      Trainings, Training-Detail, Live-Modus, Playbook (Spielzüge, Whiteboard), Einstellungen
+ *
+ * Zwei Rubriken: „Training“ (Drills, Zufall, Bausteine, Trainings) und „Playbook“ (Taktik + Whiteboard).
  *   6. Start der App (Farben, Service Worker, Installation)
  */
 (function () {
@@ -19,6 +21,7 @@
   const APP_VERSION = '1.0.0';
   const STORE_KEY = 'cl-trainer-v1';
   const GEN = window.CL.generator;
+  const BOARD = window.CL.board;
 
   /* =====================================================================
      1. Hilfsfunktionen
@@ -135,6 +138,10 @@
     calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
     note: '<path d="M5 4h14v11l-5 5H5z"/><path d="M14 20v-5h5M8.5 9h7M8.5 12.5h4"/>',
     level: '<path d="M5 20v-4M10 20v-8M15 20V8M20 20V4"/>',
+    undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
+    redo: '<path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>',
+    expand: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
+    board: '<rect x="3" y="3.5" width="18" height="13" rx="2"/><path d="M8 21l4-4.5 4 4.5"/><path d="M7 12.5l3-3 2.5 2.5 4.5-4.5"/>',
     sound: '<path d="M4 9.5v5h3.5L12 18V6L7.5 9.5z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/>'
   };
   const icon = (name, cls) => '<svg class="ic' + (cls ? ' ' + cls : '') + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + (ICONS[name] || '') + '</svg>';
@@ -179,6 +186,11 @@
   ];
   const BRAND_PRESETS = ['#0f3d68', '#b3122e', '#1f6f43', '#1d1d1f', '#5b2a86', '#c25e00', '#0b6e99'];
   const SETTINGS_ACTION = { href: '#/einstellungen', icon: 'settings', label: 'Einstellungen' };
+  const SIDES = {
+    attack: { label: 'Attack', icon: 'bolt', cls: 'pos-attack' },
+    defense: { label: 'Defense', icon: 'shield', cls: 'pos-defense' }
+  };
+  const PLAY_TYPES = { grundlagen: 'Grundprinzip', formation: 'Aufstellung', spielzug: 'Spielzug', umschalten: 'Umschalten', ueberzahl: 'Über-/Unterzahl' };
 
   /* =====================================================================
      2. Zustand: Laden, Prüfen, Speichern
@@ -213,6 +225,24 @@
       video: safeUrl(d.video),
       search: str(d.search, 120),
       updatedAt: Number(d.updatedAt) || 0
+    };
+  }
+
+  function normalizePlay(raw) {
+    const p = raw && typeof raw === 'object' ? raw : {};
+    return {
+      id: isId(p.id) ? p.id : 'p-' + uid(),
+      name: str(p.name, 120) || 'Unbenannter Spielzug',
+      side: SIDES[p.side] ? p.side : 'attack',
+      type: PLAY_TYPES[p.type] ? p.type : 'spielzug',
+      level: LEVELS[p.level] ? p.level : 'alle',
+      summary: str(p.summary, 1000),
+      keys: toList(p.keys),
+      mistakes: toList(p.mistakes),
+      video: safeUrl(p.video),
+      search: str(p.search, 120),
+      board: BOARD.normalize(p.board),
+      updatedAt: Number(p.updatedAt) || 0
     };
   }
 
@@ -293,6 +323,8 @@
       v: 1,
       settings: { teamName: 'Chur Lacrosse', brand: '#0f3d68', theme: 'system', defaultDuration: 90, sound: true, lastStartTime: '' },
       customDrills: [],
+      customPlays: [],
+      board: null,
       hiddenDrills: [],
       favorites: [],
       trainings: [],
@@ -323,6 +355,8 @@
     s.settings.sound = st.sound !== false;
     s.settings.lastStartTime = /^\d{1,2}:\d{2}$/.test(st.lastStartTime || '') ? st.lastStartTime : '';
     s.customDrills = uniqueById((Array.isArray(raw.customDrills) ? raw.customDrills : []).map(normalizeDrill));
+    s.customPlays = uniqueById((Array.isArray(raw.customPlays) ? raw.customPlays : []).map(normalizePlay));
+    s.board = raw.board && typeof raw.board === 'object' ? BOARD.normalize(raw.board) : null;
     s.hiddenDrills = strArr(raw.hiddenDrills);
     s.favorites = strArr(raw.favorites);
     s.trainings = uniqueById((Array.isArray(raw.trainings) ? raw.trainings : []).map(normalizeTraining));
@@ -392,6 +426,20 @@
   const getTraining = (id) => state.trainings.find((t) => t.id === id) || null;
   const trainingsUsingDrill = (id) => state.trainings.filter((t) => t.items.some((it) => it.drillId === id));
 
+  /* Playbook-Index: Standard-Spielzüge (js/plays.js) + eigene Spielzüge */
+  const DEFAULT_PLAYS = (Array.isArray(window.CL_PLAYS) ? window.CL_PLAYS : []).map(normalizePlay);
+  const DEFAULT_PLAY_IDS = new Set(DEFAULT_PLAYS.map((p) => p.id));
+  let playMap = new Map();
+  let playList = [];
+  function rebuildPlays() {
+    const map = new Map();
+    DEFAULT_PLAYS.forEach((p) => map.set(p.id, Object.assign({}, p, { isDefault: true })));
+    state.customPlays.forEach((p) => { if (!DEFAULT_PLAY_IDS.has(p.id)) map.set(p.id, Object.assign({}, p, { custom: true })); });
+    playMap = map;
+    playList = Array.from(map.values());
+  }
+  const getPlay = (id) => playMap.get(id) || null;
+
   /** Eine Position → diese; mehrere Positionen oder „Team“ → Team-Bereich */
   function sectionOf(d) {
     const p = (d.positions || []).filter((x) => x !== 'alle');
@@ -425,15 +473,34 @@
     { re: /^\/trainings$/, view: () => viewTrainings(), tab: 'trainings' },
     { re: /^\/trainings\/([\w-]+)$/, view: (m) => viewTrainingDetail(m[1]), tab: 'trainings' },
     { re: /^\/live\/([\w-]+)$/, view: (m) => viewLive(m[1]), tab: 'trainings' },
+    { re: /^\/playbook$/, view: () => viewPlaybook('all'), tab: 'pb-all' },
+    { re: /^\/playbook\/(attack|defense)$/, view: (m) => viewPlaybook(m[1]), tab: 'pb-all' },
+    { re: /^\/spielzug\/neu$/, view: (m, q) => viewPlayForm(null, q), tab: 'pb-all' },
+    { re: /^\/spielzug\/([\w-]+)\/bearbeiten$/, view: (m) => viewPlayForm(m[1]), tab: 'pb-all' },
+    { re: /^\/spielzug\/([\w-]+)$/, view: (m) => viewPlayDetail(m[1]), tab: 'pb-all' },
+    { re: /^\/geteilt$/, view: (m, q) => viewSharedPlay(q), tab: 'pb-all' },
+    { re: /^\/whiteboard$/, view: () => viewWhiteboard(), tab: 'pb-board' },
     { re: /^\/einstellungen$/, view: () => viewSettings(), tab: '' }
   ];
-  const TABS = [
-    { id: 'home', href: '#/', icon: 'home', label: 'Start' },
-    { id: 'drills', href: '#/drills', icon: 'drills', label: 'Drills' },
-    { id: 'zufall', href: '#/zufall', icon: 'dice', label: 'Zufall' },
-    { id: 'baustein', href: '#/baustein', icon: 'blocks', label: 'Bausteine' },
-    { id: 'trainings', href: '#/trainings', icon: 'clipboard', label: 'Trainings' }
+  /* Zwei Rubriken mit je eigener Tab-Leiste */
+  const SECTIONS = [
+    { id: 'training', label: 'Training', icon: 'clipboard', href: '#/', tabs: [
+      { id: 'home', href: '#/', icon: 'home', label: 'Start' },
+      { id: 'drills', href: '#/drills', icon: 'drills', label: 'Drills' },
+      { id: 'zufall', href: '#/zufall', icon: 'dice', label: 'Zufall' },
+      { id: 'baustein', href: '#/baustein', icon: 'blocks', label: 'Bausteine' },
+      { id: 'trainings', href: '#/trainings', icon: 'clipboard', label: 'Trainings' }
+    ] },
+    { id: 'playbook', label: 'Playbook', icon: 'book', href: '#/playbook', tabs: [
+      { id: 'pb-all', href: '#/playbook', icon: 'book', label: 'Playbook' },
+      { id: 'pb-attack', href: '#/playbook/attack', icon: 'bolt', label: 'Attack' },
+      { id: 'pb-defense', href: '#/playbook/defense', icon: 'shield', label: 'Defense' },
+      { id: 'pb-board', href: '#/whiteboard', icon: 'board', label: 'Whiteboard' }
+    ] }
   ];
+  const sectionOfTab = (tab) => (!tab ? null : String(tab).indexOf('pb-') === 0 ? 'playbook' : 'training');
+  let curSection = 'training';
+  const lastTop = { training: '#/', playbook: '#/playbook' };
 
   let currentView = null;
   let firstRender = true;
@@ -511,6 +578,11 @@
     if (view.tab == null) view.tab = route.tab;
     currentView = view;
 
+    const sec = sectionOfTab(view.tab);
+    if (sec) {
+      curSection = sec;
+      if (!view.back && !view.fullscreen) lastTop[sec] = currentHash();
+    }
     document.body.classList.toggle('is-fullscreen', !!view.fullscreen);
     renderTopbar(view);
     renderTabbar(view.tab);
@@ -534,8 +606,15 @@
     const left = view.back
       ? '<button class="icon-btn" type="button" data-action="nav-back" data-fallback="' + esc(view.back === true ? '#/' : view.back) + '" aria-label="Zurück">' + icon('back') + '</button>'
       : '<a class="brand-mark" href="#/" aria-label="Startseite">' + logo() + '</a>';
-    const title = '<div class="topbar-title"><h1>' + esc(view.title || state.settings.teamName) + '</h1>' +
-      (view.subtitle ? '<small>' + esc(view.subtitle) + '</small>' : '') + '</div>';
+    // Hauptseiten: Umschalter zwischen den Rubriken „Training“ und „Playbook“
+    const title = view.back
+      ? '<div class="topbar-title"><h1>' + esc(view.title || state.settings.teamName) + '</h1>' +
+        (view.subtitle ? '<small>' + esc(view.subtitle) + '</small>' : '') + '</div>'
+      : '<div class="topbar-title has-switch"><h1 class="sr-only">' + esc(view.title || state.settings.teamName) + '</h1>' +
+        '<nav class="section-switch" aria-label="Rubrik">' + SECTIONS.map((x) => {
+          const on = x.id === curSection;
+          return '<a href="' + (on ? x.href : lastTop[x.id]) + '" class="' + (on ? 'is-active' : '') + '"' + (on ? ' aria-current="true"' : '') + '>' + icon(x.icon) + '<span>' + esc(x.label) + '</span></a>';
+        }).join('') + '</nav></div>';
     const actions = (view.actions || []).map((a) => {
       const attrs = ' aria-label="' + esc(a.label) + '" title="' + esc(a.label) + '"';
       if (a.href) return '<a class="icon-btn" href="' + esc(a.href) + '"' + attrs + '>' + icon(a.icon) + '</a>';
@@ -546,8 +625,10 @@
   }
 
   function renderTabbar(active) {
-    $('#tabbar').innerHTML = TABS.map((t) => '<a class="tab' + (t.id === active ? ' is-active' : '') + '" href="' + t.href + '"' +
-      (t.id === active ? ' aria-current="page"' : '') + '><span class="tab-pill">' + icon(t.icon) + '</span><span>' + t.label + '</span></a>').join('');
+    $('#tabbar').innerHTML = SECTIONS.map((s) => '<div class="tab-group' + (s.id === curSection ? ' is-current' : '') + '" data-section="' + s.id + '">' +
+      '<div class="tab-head">' + esc(s.label) + '</div>' +
+      s.tabs.map((t) => '<a class="tab' + (t.id === active ? ' is-active' : '') + '" href="' + t.href + '"' +
+        (t.id === active ? ' aria-current="page"' : '') + '><span class="tab-pill">' + icon(t.icon) + '</span><span>' + t.label + '</span></a>').join('') + '</div>').join('');
   }
 
   function messageView(title, text, back) {
@@ -572,10 +653,11 @@
   function openSheet(o) {
     const token = 'sh' + (++sheetSeq);
     const back = document.createElement('div');
-    back.className = 'sheet-backdrop';
-    back.innerHTML = '<div class="sheet' + (o.tall ? ' sheet-tall' : '') + '" role="dialog" aria-modal="true" aria-labelledby="' + token + '-h" tabindex="-1">' +
-      '<div class="sheet-grab"></div><div class="sheet-head"><h2 id="' + token + '-h">' + esc(o.title || '') + '</h2>' +
-      '<button class="icon-btn" type="button" data-sheet-close aria-label="Schliessen">' + icon('x') + '</button></div>' +
+    back.className = 'sheet-backdrop' + (o.full ? ' is-full' : '');
+    back.innerHTML = '<div class="sheet' + (o.tall ? ' sheet-tall' : '') + (o.full ? ' sheet-full' : '') + (o.bare ? ' sheet-bare' : '') + '" role="dialog" aria-modal="true" ' +
+      (o.bare ? 'aria-label="' + esc(o.title || '') + '"' : 'aria-labelledby="' + token + '-h"') + ' tabindex="-1">' +
+      (o.bare ? '' : '<div class="sheet-grab"></div><div class="sheet-head"><h2 id="' + token + '-h">' + esc(o.title || '') + '</h2>' +
+      '<button class="icon-btn" type="button" data-sheet-close aria-label="Schliessen">' + icon('x') + '</button></div>') +
       '<div class="sheet-body">' + (o.body || '') + '</div>' + (o.foot ? '<div class="sheet-foot">' + o.foot + '</div>' : '') + '</div>';
     $('#modal-root').appendChild(back);
     const entry = { el: back, sheet: back.firstElementChild, token, o, prevFocus: document.activeElement, pushed: false };
@@ -1132,6 +1214,8 @@
       modeCard('#/baustein', 'mode-blk', 'blocks', 'Baustein-Modus', draftN ? plural(draftN, 'Element', 'Elemente') + ' im Entwurf' : 'Training selbst zusammenstellen') +
       modeCard('#/trainings', 'mode-trn', 'clipboard', 'Meine Trainings', state.trainings.length ? plural(state.trainings.length, 'Training', 'Trainings') + ' gespeichert' : 'Gespeicherte Pläne & Live-Modus') +
       '</div>' +
+      '<a class="pb-teaser" href="#/playbook"><span class="mode-icon">' + icon('book') + '</span><span class="pb-teaser-text"><b>Playbook</b><small>' +
+      plural(playList.length, 'Spielzug', 'Spielzüge') + ' für Attack & Defense · Whiteboard</small></span>' + icon('back', 'chev-r') + '</a>' +
       '<div class="quick-actions"><a class="btn btn-ghost" href="#/drills/neu">' + icon('plus') + 'Eigenen Drill erfassen</a></div>' +
       installHint();
     return { title: state.settings.teamName, subtitle: 'Trainingsplaner', docTitle: 'Start', actions: [SETTINGS_ACTION], html };
@@ -2584,7 +2668,601 @@
   }
 
   /* =====================================================================
-     5i. Einstellungen, Backup & Import
+     5i. Playbook: Spielzüge, Whiteboard, geteilte Spielzüge
+     ===================================================================== */
+  const BOARD_UI = { icon, esc, openSheet, closeSheet, toast, confirm: confirmDialog };
+  const TYPE_ORDER = Object.keys(PLAY_TYPES);
+  const playFilter = { q: '', type: '' };
+  let pendingPlayPrefill = null;
+
+  const sideBadge = (p) => '<span class="badge ' + SIDES[p.side].cls + '">' + icon(SIDES[p.side].icon) + esc(SIDES[p.side].label) + '</span>';
+  const typeBadge = (p) => '<span class="badge badge-soft">' + esc(PLAY_TYPES[p.type]) + '</span>';
+  const playOrigin = (p) => (p.custom ? '<span class="badge badge-custom">Eigener Spielzug</span>' : '');
+  const byType = (a, b) => TYPE_ORDER.indexOf(a.type) - TYPE_ORDER.indexOf(b.type) || byName(a, b);
+
+  function playCard(p) {
+    return '<a class="play-card ' + SIDES[p.side].cls + '" href="#/spielzug/' + esc(p.id) + '">' +
+      '<span class="play-thumb">' + BOARD.toSvg(p.board, { thumb: true, label: 'Skizze: ' + p.name }) + '</span>' +
+      '<span class="play-body"><span class="badges">' + sideBadge(p) + typeBadge(p) + playOrigin(p) + '</span>' +
+      '<span class="play-name">' + esc(p.name) + '</span>' + (p.summary ? '<span class="play-sum">' + esc(p.summary) + '</span>' : '') +
+      '<span class="meta"><span>' + icon('layers') + plural(p.board.layers.length, 'Schritt', 'Schritte') + '</span>' +
+      (p.video ? '<span class="has-video">' + icon('video') + 'Video</span>' : '') + '</span></span></a>';
+  }
+
+  function filterPlays(side, f) {
+    const words = norm(f.q).trim().split(/\s+/).filter(Boolean);
+    return playList.filter((p) => {
+      if (side !== 'all' && p.side !== side) return false;
+      if (f.type && p.type !== f.type) return false;
+      if (!words.length) return true;
+      const hay = norm([p.name, p.summary, SIDES[p.side].label, PLAY_TYPES[p.type], p.keys.join(' '), p.mistakes.join(' '),
+        p.board.layers.map((l) => l.name + ' ' + l.note).join(' ')].join(' '));
+      return words.every((w) => hay.indexOf(w) >= 0);
+    });
+  }
+
+  function viewPlaybook(side) {
+    const f = playFilter;
+    const all = side === 'all';
+    const cnt = (s) => playList.filter((p) => p.side === s).length;
+    const types = TYPE_ORDER.filter((t) => playList.some((p) => (all || p.side === side) && p.type === t));
+    if (f.type && types.indexOf(f.type) < 0) f.type = '';
+    let html = '';
+    if (all) {
+      html += '<section class="hero pb-hero">' + FIELD + '<div class="hero-logo">' + logo() + '</div><div class="hero-text">' +
+        '<div class="hero-kicker">Playbook · ' + esc(state.settings.teamName) + '</div><h2>So spielen wir</h2></div></section>' +
+        '<div class="mode-grid">' +
+        modeCard('#/playbook/attack', 'mode-rnd', 'bolt', 'Attack', plural(cnt('attack'), 'Spielzug', 'Spielzüge') + ' · Aufstellungen, Dodges, Überzahl') +
+        modeCard('#/playbook/defense', 'mode-blk', 'shield', 'Defense', plural(cnt('defense'), 'Spielzug', 'Spielzüge') + ' · Grundstellung, Slides, Clear') +
+        modeCard('#/whiteboard', 'mode-wb', 'board', 'Whiteboard', 'Taktiktafel mit Ebenen – zeichnen, Schritt für Schritt zeigen, erklären') +
+        '</div>';
+    }
+    html += '<div class="pb-filter">' +
+      '<label class="search">' + icon('search') + '<input type="search" id="pb-q" placeholder="Spielzug suchen …" autocomplete="off" enterkeyhint="search" aria-label="Spielzüge durchsuchen" value="' + esc(f.q) + '"></label>' +
+      '<div class="chips" id="pb-types">' + [''].concat(types).map((t) => '<button class="chip chip-sm' + (f.type === t ? ' is-active' : '') + '" type="button" data-ptype="' + t + '" aria-pressed="' + (f.type === t) + '">' +
+        esc(t ? PLAY_TYPES[t] : 'Alle Arten') + '</button>').join('') + '</div></div>' +
+      '<div id="pb-results" aria-live="polite"></div>' +
+      '<a class="fab" href="#/spielzug/neu' + (all ? '' : '?side=' + side) + '" aria-label="Eigenen Spielzug erstellen" title="Eigenen Spielzug erstellen">' + icon('plus') + '</a>';
+
+    let resultsEl = null;
+    function renderResults() {
+      const list = filterPlays(side, f);
+      let out = '';
+      if (!list.length) {
+        out = '<div class="empty"><div class="empty-icon">' + icon('search') + '</div><h3>Keine Spielzüge gefunden</h3>' +
+          '<p>Passe die Suche an – oder zeichne einen eigenen Spielzug.</p><div class="btn-row">' +
+          '<button class="btn" type="button" data-action="pb-reset">Filter zurücksetzen</button>' +
+          '<a class="btn btn-primary" href="#/spielzug/neu">' + icon('plus') + 'Eigener Spielzug</a></div></div>';
+      } else if (all) {
+        ['attack', 'defense'].forEach((s) => {
+          const g = list.filter((p) => p.side === s).sort(byType);
+          if (!g.length) return;
+          out += '<section class="drill-group"><div class="group-head ' + SIDES[s].cls + '"><span class="dot"></span><h2>' + SIDES[s].label + '</h2><span class="count">' + g.length + '</span></div>' +
+            '<div class="play-list">' + g.map(playCard).join('') + '</div></section>';
+        });
+      } else {
+        TYPE_ORDER.forEach((t) => {
+          const g = list.filter((p) => p.type === t).sort(byName);
+          if (!g.length) return;
+          out += '<section class="drill-group"><div class="group-head ' + SIDES[side].cls + '"><span class="dot"></span><h2>' + esc(PLAY_TYPES[t]) + '</h2><span class="count">' + g.length + '</span></div>' +
+            '<div class="play-list">' + g.map(playCard).join('') + '</div></section>';
+        });
+      }
+      resultsEl.innerHTML = out;
+    }
+
+    return {
+      title: all ? 'Playbook' : SIDES[side].label + ' · Playbook',
+      docTitle: all ? 'Playbook' : SIDES[side].label,
+      tab: all ? 'pb-all' : 'pb-' + side,
+      actions: [SETTINGS_ACTION],
+      html,
+      mount(root) {
+        resultsEl = $('#pb-results', root);
+        renderResults();
+        const q = $('#pb-q', root);
+        q.addEventListener('input', debounce(() => { f.q = q.value; renderResults(); }, 150));
+        q.addEventListener('keydown', (e) => { if (e.key === 'Enter') q.blur(); });
+        $('#pb-types', root).addEventListener('click', (e) => {
+          const b = e.target.closest('[data-ptype]');
+          if (!b) return;
+          f.type = b.getAttribute('data-ptype');
+          $$('[data-ptype]', root).forEach((x) => {
+            const on = x === b;
+            x.classList.toggle('is-active', on);
+            x.setAttribute('aria-pressed', String(on));
+          });
+          renderResults();
+        });
+      },
+      on: {
+        'pb-reset': () => { Object.assign(f, { q: '', type: '' }); refresh(); }
+      }
+    };
+  }
+
+  /* ---------- Spielzug: Anzeige, Teilen ---------- */
+  function legendHtml() {
+    const sw = (inner) => '<svg viewBox="0 0 30 14" width="45" height="21" aria-hidden="true" focusable="false"><rect width="30" height="14" rx="3" fill="#2a7a4b"/>' + inner + '</svg>';
+    const head = (c) => '<path d="M26 7l-4-2.6v5.2z" fill="' + c + '"/>';
+    const rows = [
+      [sw('<circle cx="15" cy="7" r="4.6" fill="#1d5fd1" stroke="#fff"/>'), 'Unser Team'],
+      [sw('<rect x="10.5" y="2.5" width="9" height="9" rx="2" fill="#d7372b" stroke="#fff"/>'), 'Gegner'],
+      [sw('<circle cx="15" cy="7" r="4.6" fill="#1d5fd1" stroke="#ffd23f" stroke-width="1.6"/>'), 'Goalie (G)'],
+      [sw('<circle cx="15" cy="7" r="2.2" fill="#ff9f1c" stroke="#3b2300" stroke-width=".6"/>'), 'Ball'],
+      [sw('<path d="M4 7h18" stroke="#fff" stroke-width="1.4"/>' + head('#fff')), 'Laufweg'],
+      [sw('<path d="M4 7h18" stroke="#ffd23f" stroke-width="1.4" stroke-dasharray="3 2.4"/>' + head('#ffd23f')), 'Pass'],
+      [sw('<path d="M4 7c2-3 3 3 5 0s3 3 5 0 3 3 5 0" fill="none" stroke="#fff" stroke-width="1.4"/><path d="M19 7h3" stroke="#fff" stroke-width="1.4"/>' + head('#fff')), 'Dodge (mit Ball)'],
+      [sw('<path d="M4 7h20M24 2.5v9" stroke="#fff" stroke-width="1.6"/>'), 'Block (Pick)'],
+      [sw('<path d="M4 7h18" stroke="#ff5247" stroke-width="1.4"/>' + head('#ff5247')), 'Gegner bewegt sich / Schuss']
+    ];
+    return '<details class="card pb-legend"><summary>' + icon('info') + '<span>Legende: Symbole und Pfeile</span>' + icon('down', 'chev') + '</summary>' +
+      '<div class="pb-legend-grid">' + rows.map((r) => '<div>' + r[0] + '<span>' + esc(r[1]) + '</span></div>').join('') + '</div>' +
+      '<p class="small muted">Das Gegnertor ist immer oben, unser Tor unten. Wir greifen also immer nach oben an.</p></details>';
+  }
+
+  function playDetailHtml(p, o) {
+    o = o || {};
+    const layers = p.board.layers;
+    return '<section class="detail-head ' + SIDES[p.side].cls + '"><div class="badges">' + sideBadge(p) + typeBadge(p) + playOrigin(p) +
+      (o.shared ? '<span class="badge badge-custom">Geteilt</span>' : '') + '</div>' +
+      '<h1>' + esc(p.name) + '</h1>' + (p.summary ? '<p class="lead">' + nl2br(p.summary) + '</p>' : '') + '</section>' +
+      '<section class="card pb-board-card ' + SIDES[p.side].cls + '"><div class="pb-viewer"></div>' +
+      '<div class="btn-row"><button class="btn" type="button" data-action="pb-full">' + icon('expand') + 'Vollbild</button>' +
+      '<button class="btn" type="button" data-action="pb-wb">' + icon('board') + 'Im Whiteboard öffnen</button></div></section>' +
+      (layers.length > 1 || layers.some((l) => l.note)
+        ? sectionCard('Ablauf Schritt für Schritt', 'list', '<ol class="steps pb-steps">' + layers.map((l, i) =>
+          '<li><button class="pb-step" type="button" data-action="pb-step" data-i="' + i + '"><b>' + esc(l.name) + '</b>' + (l.note ? '<span>' + esc(l.note) + '</span>' : '') + '</button></li>').join('') + '</ol>', SIDES[p.side].cls)
+        : '') +
+      (p.keys.length ? sectionCard('Darauf achten', 'target', htmlList(p.keys, 'ul', 'checks')) : '') +
+      (p.mistakes.length ? sectionCard('Häufige Fehler', 'warn', htmlList(p.mistakes, 'ul', 'bullets')) : '') +
+      (p.video ? videoHtml(p.video) : '') +
+      '<a class="btn btn-block" href="' + esc(ytSearch({ search: p.search, name: p.name })) + '" target="_blank" rel="noopener">' + icon('video') + 'Videos dazu auf YouTube suchen' + icon('external') + '</a>' +
+      legendHtml();
+  }
+
+  function playText(p) {
+    const out = ['🥍 ' + p.name, SIDES[p.side].label + ' · ' + PLAY_TYPES[p.type]];
+    if (p.summary) out.push('', p.summary);
+    const ls = p.board.layers;
+    if (ls.length) out.push('', 'Ablauf:', ...ls.map((l, i) => (i + 1) + '. ' + l.name + (l.note ? ': ' + l.note : '')));
+    if (p.keys.length) out.push('', 'Darauf achten:', ...p.keys.map((s) => '• ' + s));
+    if (p.mistakes.length) out.push('', 'Häufige Fehler:', ...p.mistakes.map((s) => '• ' + s));
+    if (p.video) out.push('', 'Video: ' + p.video);
+    return out.join('\n');
+  }
+
+  function stripPlay(p) {
+    const o = normalizePlay(p);
+    return {
+      id: o.id, name: o.name, side: o.side, type: o.type, level: o.level, summary: o.summary,
+      keys: o.keys, mistakes: o.mistakes, video: o.video, search: o.search, board: BOARD.strip(o.board)
+    };
+  }
+  function playCode(p) {
+    return '    ' + JSON.stringify(stripPlay(p), null, 2).replace(/\n/g, '\n    ') + ',\n';
+  }
+
+  /* Spielzug als Link (komprimiert im Link selbst, kein Server nötig) */
+  const b64url = (bytes) => {
+    let s = '';
+    for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+    return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  };
+  const unb64url = (s) => {
+    const b = atob(s.replace(/-/g, '+').replace(/_/g, '/'));
+    const out = new Uint8Array(b.length);
+    for (let i = 0; i < b.length; i++) out[i] = b.charCodeAt(i);
+    return out;
+  };
+  async function packPlay(p) {
+    const bytes = new TextEncoder().encode(JSON.stringify(stripPlay(p)));
+    if (window.CompressionStream) {
+      try {
+        const buf = await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer();
+        return 'z' + b64url(new Uint8Array(buf));
+      } catch (e) { /* ohne Kompression weiter */ }
+    }
+    return 'j' + b64url(bytes);
+  }
+  async function unpackPlay(d) {
+    const bytes = unb64url(d.slice(1));
+    let json;
+    if (d.charAt(0) === 'z') {
+      if (!window.DecompressionStream) throw new Error('Dieser Browser kann den Link nicht öffnen. Bitte den Browser aktualisieren.');
+      const buf = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer();
+      json = new TextDecoder().decode(buf);
+    } else json = new TextDecoder().decode(bytes);
+    return JSON.parse(json);
+  }
+  const playLink = async (p) => location.href.split('#')[0] + '#/geteilt?d=' + (await packPlay(p));
+  async function sharePlayLink(p, ready) {
+    let url = ready;
+    if (!url) {
+      try { url = await playLink(p); } catch (e) { toast('Der Link konnte nicht erstellt werden.'); return; }
+    }
+    const title = p.name + ' – Playbook ' + state.settings.teamName;
+    if (navigator.share) {
+      try { await navigator.share({ title, text: '🥍 ' + title, url }); return; }
+      catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    if (await copyText(url)) { toast('Link kopiert – z. B. in den Team-Chat einfügen'); return; }
+    showTextSheet('Link zum Spielzug', url);
+  }
+
+  function boardForWhiteboard(board) {
+    const b = BOARD.clone(board);
+    b.layers.forEach((l) => { l.visible = true; });
+    if (b.layers.length < 20) b.layers.push(BOARD.newLayer('Notizen'));
+    b.active = b.layers.length - 1;
+    return b;
+  }
+  async function openInWhiteboard(p) {
+    if (state.board && BOARD.count(state.board) &&
+      !(await confirmDialog({ title: 'Whiteboard ersetzen?', text: 'Auf dem Whiteboard ist schon eine Zeichnung. Sie wird durch „' + p.name + '“ ersetzt.', ok: 'Ersetzen' }))) return;
+    state.board = boardForWhiteboard(p.board);
+    save();
+    go('#/whiteboard');
+  }
+  function openPlayFull(p, step) {
+    let v = null;
+    openSheet({
+      title: p.name,
+      full: true,
+      body: '<div class="wbv-host"></div>',
+      onMount(el) { v = BOARD.mountViewer($('.wbv-host', el), p.board, BOARD_UI, { full: true, step: step || 0 }); },
+      onClose() { if (v) v.destroy(); }
+    });
+  }
+  /** Gemeinsame Aktionen für Spielzug-Detail und geteilten Spielzug */
+  function playViewActions(p, getViewer) {
+    return {
+      'pb-full': () => openPlayFull(p, getViewer() ? getViewer().step() : 0),
+      'pb-wb': () => openInWhiteboard(p),
+      'pb-step': (el) => {
+        const v = getViewer();
+        if (!v) return;
+        v.setStep(+el.getAttribute('data-i'));
+        const box = $('.pb-board-card');
+        if (box) box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    };
+  }
+
+  function viewPlayDetail(id) {
+    const p = getPlay(id);
+    if (!p) return messageView('Spielzug nicht gefunden', 'Diesen Spielzug gibt es (nicht mehr).', '#/playbook');
+    let viewer = null;
+    let link = '';
+
+    function openMenu() {
+      const items = [];
+      if (p.custom) items.push(menuItem('pb-edit', 'edit', 'Bearbeiten'));
+      items.push(menuItem('pb-copy', 'copy', 'Als eigenen Spielzug kopieren', 'Vorlage für eine Variante'));
+      items.push(menuItem('pb-link', 'share', 'Link teilen', 'Spieler öffnen den Spielzug direkt in der App'));
+      items.push(menuItem('pb-text', 'note', 'Als Text teilen', 'Erklärung für WhatsApp oder Mail'));
+      if (p.custom) {
+        items.push(menuItem('pb-file', 'download', 'Als Datei teilen', 'Andere Coaches importieren sie in den Einstellungen'));
+        items.push(menuItem('pb-code', 'code', 'Als Code kopieren', 'Für alle dauerhaft in js/plays.js'));
+        items.push(menuItem('pb-delete', 'trash', 'Löschen', '', true));
+      }
+      openSheet({ title: p.name, body: '<div class="menu-list">' + items.join('') + '</div>' });
+    }
+
+    return {
+      title: 'Spielzug',
+      subtitle: SIDES[p.side].label + ' · ' + PLAY_TYPES[p.type],
+      docTitle: p.name,
+      back: '#/playbook/' + p.side,
+      tab: 'pb-' + p.side,
+      actions: [{ action: 'pb-menu', icon: 'more', label: 'Weitere Aktionen' }],
+      html: playDetailHtml(p),
+      mount(root) {
+        viewer = BOARD.mountViewer($('.pb-viewer', root), p.board, BOARD_UI, { onFullscreen: (s) => openPlayFull(p, s) });
+        playLink(p).then((u) => { link = u; }).catch(() => {});
+      },
+      cleanup() { if (viewer) viewer.destroy(); viewer = null; },
+      on: Object.assign(playViewActions(p, () => viewer), {
+        'pb-menu': openMenu,
+        'pb-edit': () => go('#/spielzug/' + p.id + '/bearbeiten'),
+        'pb-copy': () => {
+          pendingPlayPrefill = Object.assign(stripPlay(p), { name: p.name + ' (Kopie)' });
+          go('#/spielzug/neu');
+        },
+        'pb-link': () => sharePlayLink(p, link),
+        'pb-text': () => shareText(p.name, playText(p)),
+        'pb-file': () => shareOrDownload('spielzug-' + slug(p.name) + '.json', exportJson('plays', { customPlays: [Object.assign(stripPlay(p), { updatedAt: p.updatedAt })] }), p.name),
+        'pb-code': () => showTextSheet('Code für js/plays.js', playCode(p),
+          'So sehen alle Spieler und Coaches den Spielzug: In deinem GitHub-Repository die Datei <code>js/plays.js</code> öffnen, diesen Code direkt unter der Zeile <code>window.CL_PLAYS = [</code> einfügen und speichern (Commit).'),
+        'pb-delete': async () => {
+          const ok = await confirmDialog({ title: 'Spielzug löschen?', text: '„' + p.name + '“ wird endgültig gelöscht.', ok: 'Löschen', danger: true });
+          if (!ok) return;
+          state.customPlays = state.customPlays.filter((x) => x.id !== p.id);
+          rebuildPlays();
+          save();
+          toast('Spielzug gelöscht');
+          goBack('#/playbook');
+        }
+      })
+    };
+  }
+
+  function viewSharedPlay(query) {
+    const d = String(query.d || '');
+    let viewer = null;
+    let play = null;
+    const view = {
+      title: 'Geteilter Spielzug',
+      subtitle: 'Playbook',
+      back: '#/playbook',
+      tab: 'pb-all',
+      html: '<div id="shared-play"><div class="empty"><div class="empty-icon">' + icon('book') + '</div><h3>Spielzug wird geladen …</h3></div></div>',
+      async mount(root) {
+        const host = $('#shared-play', root);
+        try {
+          if (!/^[zj][\w-]{10,}$/.test(d) || d.length > 80000) throw new Error('Der Link ist unvollständig. Bitte den ganzen Link kopieren.');
+          play = normalizePlay(await unpackPlay(d));
+        } catch (e) {
+          if (!document.contains(host)) return;
+          host.innerHTML = '<div class="empty"><div class="empty-icon">' + icon('warn') + '</div><h3>Link kann nicht geöffnet werden</h3><p>' +
+            esc(e && e.message && e.message.length < 140 ? e.message : 'Der Link ist beschädigt.') + '</p><div class="btn-row"><a class="btn" href="#/playbook">Zum Playbook</a></div></div>';
+          return;
+        }
+        if (!document.contains(host)) return;
+        const known = getPlay(play.id);
+        Object.assign(view.on, playViewActions(play, () => viewer));
+        host.innerHTML = '<div class="notice">' + icon('share') + '<div>' +
+          (known && known.isDefault ? 'Diesen Spielzug gibt es schon im Playbook.'
+            : known ? 'Du hast diesen Spielzug schon. Du kannst ihn mit der geteilten Version ersetzen.'
+              : 'Dieser Spielzug wurde mit dir geteilt. Übernimm ihn ins Playbook, damit du ihn jederzeit wieder findest – auch offline.') + '</div></div>' +
+          playDetailHtml(play, { shared: true }) +
+          '<div class="btn-row pb-take">' + (known ? '<a class="btn" href="#/spielzug/' + esc(known.id) + '">' + icon('book') + 'Im Playbook öffnen</a>' : '') +
+          (known && known.isDefault ? '' : '<button class="btn btn-primary" type="button" data-action="pb-take">' + icon('download') + (known ? 'Ersetzen' : 'Ins Playbook übernehmen') + '</button>') + '</div>';
+        viewer = BOARD.mountViewer($('.pb-viewer', host), play.board, BOARD_UI, { onFullscreen: (s) => openPlayFull(play, s) });
+      },
+      cleanup() { if (viewer) viewer.destroy(); viewer = null; },
+      on: {
+        'pb-take': () => {
+          if (!play || DEFAULT_PLAY_IDS.has(play.id)) return;
+          const np = normalizePlay(Object.assign({}, play, { updatedAt: Date.now() }));
+          const i = state.customPlays.findIndex((c) => c.id === np.id);
+          if (i >= 0) state.customPlays[i] = np; else state.customPlays.push(np);
+          rebuildPlays();
+          if (!save()) return;
+          requestPersistence();
+          toast('Ins Playbook übernommen');
+          go('#/spielzug/' + np.id, true);
+        }
+      }
+    };
+    return view;
+  }
+
+  /* ---------- Spielzug erstellen / bearbeiten ---------- */
+  function openBoardEditor(board, title, onDone) {
+    let ed = null;
+    let current = board;
+    openSheet({
+      title: 'Spielzug zeichnen',
+      full: true,
+      bare: true,
+      body: '<div class="wb-host"></div>',
+      onMount(el) {
+        ed = BOARD.mountEditor($('.wb-host', el), board, BOARD_UI, {
+          title,
+          inSheet: true,
+          doneLabel: 'Fertig',
+          onBack: () => closeSheet(),
+          onChange: (b) => { current = b; }
+        });
+      },
+      onClose() {
+        if (ed) { current = ed.getBoard(); ed.destroy(); }
+        onDone(current);
+      }
+    });
+  }
+
+  function viewPlayForm(id, query) {
+    query = query || {};
+    const editing = id ? getPlay(id) : null;
+    if (id && (!editing || !editing.custom)) {
+      return messageView('Nicht bearbeitbar', 'Standard-Spielzüge kannst du über „⋯ → Als eigenen Spielzug kopieren“ als Vorlage für eine eigene Version verwenden.', id ? '#/spielzug/' + id : '#/playbook');
+    }
+    let d;
+    if (editing) d = normalizePlay(JSON.parse(JSON.stringify(editing)));
+    else if (pendingPlayPrefill) {
+      d = normalizePlay(Object.assign({}, pendingPlayPrefill, { id: 'neu' }));
+      if (!pendingPlayPrefill.name) d.name = '';
+      pendingPlayPrefill = null;
+    } else {
+      const side = SIDES[query.side] ? query.side : 'attack';
+      d = normalizePlay({ id: 'neu', side, board: BOARD.empty(side) });
+      d.name = '';
+    }
+    const opt = (val, label, cur) => '<option value="' + val + '"' + (val === cur ? ' selected' : '') + '>' + esc(label) + '</option>';
+    const html = '<form class="form" id="play-form" novalidate>' +
+      '<div class="form-error" id="form-error" role="alert" tabindex="-1" hidden></div>' +
+      '<section class="form-group"><div class="form-group-head"><h2>Grunddaten</h2></div>' +
+      '<label class="field"><span>Name *</span><input name="name" maxlength="120" autocomplete="off" placeholder="z. B. Dodge von X mit Crease-Cut" value="' + esc(d.name) + '"></label>' +
+      '<div class="field"><span>Seite *</span><div class="segmented" id="pf-side">' + Object.keys(SIDES).map((k) =>
+        '<button type="button" data-side="' + k + '" class="' + (d.side === k ? 'is-active' : '') + '" aria-pressed="' + (d.side === k) + '">' + esc(SIDES[k].label) + '</button>').join('') + '</div></div>' +
+      '<div class="grid-2"><label class="field"><span>Art</span><select name="type">' + TYPE_ORDER.map((k) => opt(k, PLAY_TYPES[k], d.type)).join('') + '</select></label>' +
+      '<label class="field"><span>Stufe</span><select name="level">' + Object.keys(LEVELS).map((k) => opt(k, LEVELS[k], d.level)).join('') + '</select></label></div></section>' +
+      '<section class="form-group"><div class="form-group-head"><h2>Whiteboard</h2><p>Zeichne den Spielzug. Jede Ebene ist ein Schritt: Beim Zeigen erscheinen die Ebenen nacheinander.</p></div>' +
+      '<button class="pf-board" type="button" data-action="pf-draw" aria-label="Whiteboard öffnen"></button>' +
+      '<button class="btn btn-primary btn-block" type="button" data-action="pf-draw">' + icon('board') + 'Whiteboard öffnen und zeichnen</button></section>' +
+      '<section class="form-group"><div class="form-group-head"><h2>Erklärung</h2><p>Pflicht ist eine Erklärung (Kurzbeschreibung, Schritte oder Punkte) <b>oder</b> ein Video – gerne beides.</p></div>' +
+      '<label class="field"><span>Kurzbeschreibung</span><textarea name="summary" rows="3" maxlength="1000" placeholder="Worum geht es? Wann setzen wir den Spielzug ein?">' + esc(d.summary) + '</textarea></label>' +
+      '<div class="field"><span>Schritte (Ebenen)</span><div id="pf-steps" class="pf-steps"></div><small>Name und Erklärung pro Ebene. Ebenen hinzufügen oder sortieren im Whiteboard unter „Ebenen“.</small></div>' +
+      '<label class="field"><span>Darauf achten</span><textarea name="keys" rows="3" placeholder="Ein Punkt pro Zeile">' + esc(d.keys.join('\n')) + '</textarea></label>' +
+      '<label class="field"><span>Häufige Fehler</span><textarea name="mistakes" rows="2" placeholder="Ein Punkt pro Zeile">' + esc(d.mistakes.join('\n')) + '</textarea></label></section>' +
+      '<section class="form-group"><div class="form-group-head"><h2>Video</h2><p>Link zu YouTube, Vimeo oder einer Videodatei (.mp4) – z. B. ein Spielausschnitt. Tipp: Eigene Videos als „nicht gelistet“ auf YouTube hochladen.</p></div>' +
+      '<label class="field"><span>Video-Link</span><input name="video" type="url" inputmode="url" autocomplete="off" placeholder="https://youtu.be/…" value="' + esc(d.video) + '"></label>' +
+      '<div id="video-check" aria-live="polite">' + videoCheckHtml(d.video) + '</div>' +
+      '<label class="field"><span>Suchbegriff für YouTube (optional)</span><input name="search" maxlength="120" placeholder="z. B. lacrosse 2-3-1 offense" value="' + esc(d.search) + '"></label></section>' +
+      '<div class="form-actions"><button class="btn" type="button" data-action="form-cancel">Abbrechen</button>' +
+      '<button class="btn btn-primary" type="submit">' + icon('check') + 'Speichern</button></div></form>';
+
+    let dirty = !editing && BOARD.count(d.board) > 0;
+    let root = null;
+    const fallback = editing ? '#/spielzug/' + editing.id : '#/playbook';
+    async function leave() {
+      if (dirty && !(await confirmDialog({ title: 'Änderungen verwerfen?', text: 'Deine Eingaben und die Zeichnung gehen verloren.', ok: 'Verwerfen', danger: true }))) return;
+      dirty = false;
+      goBack(fallback);
+    }
+    function renderBoard() {
+      const n = BOARD.count(d.board);
+      $('.pf-board', root).innerHTML = BOARD.toSvg(d.board, { label: 'Vorschau des Spielzugs' }) +
+        '<span class="pf-board-meta">' + icon('layers') + plural(d.board.layers.length, 'Ebene', 'Ebenen') + ' · ' + plural(n, 'Element', 'Elemente') + (n ? '' : ' – noch leer') + '</span>';
+    }
+    function renderSteps() {
+      $('#pf-steps', root).innerHTML = d.board.layers.map((l, i) => '<div class="pf-step"><span class="pf-num">' + (i + 1) + '</span><div class="pf-step-fields">' +
+        '<input data-ln="' + i + '" maxlength="40" value="' + esc(l.name) + '" aria-label="Name von Schritt ' + (i + 1) + '">' +
+        '<textarea data-lt="' + i + '" rows="2" maxlength="800" placeholder="Erklärung zu diesem Schritt" aria-label="Erklärung zu Schritt ' + (i + 1) + '">' + esc(l.note) + '</textarea></div></div>').join('');
+    }
+
+    function submit(form) {
+      const fd = new FormData(form);
+      const data = {
+        name: str(fd.get('name'), 120),
+        side: d.side,
+        type: fd.get('type'),
+        level: fd.get('level'),
+        summary: fd.get('summary'),
+        keys: lines(fd.get('keys')),
+        mistakes: lines(fd.get('mistakes')),
+        video: str(fd.get('video'), 500),
+        search: fd.get('search'),
+        board: d.board
+      };
+      const errs = [];
+      if (!data.name) errs.push('Bitte einen Namen eingeben.');
+      if (data.video && !safeUrl(data.video)) errs.push('Der Video-Link ist ungültig – er muss mit https:// beginnen.');
+      const hasExpl = str(data.summary).length > 0 || data.keys.length > 0 || d.board.layers.some((l) => str(l.note).length > 0);
+      if (!hasExpl && !data.video) errs.push('Jeder Spielzug braucht eine Erklärung (Kurzbeschreibung, Schritt-Erklärung oder Punkte) oder ein Video.');
+      const errEl = $('#form-error', form);
+      if (errs.length) {
+        errEl.innerHTML = errs.map(esc).join('<br>');
+        errEl.hidden = false;
+        errEl.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        errEl.focus({ preventScroll: true });
+        return;
+      }
+      errEl.hidden = true;
+      const np = normalizePlay(Object.assign(data, { id: editing ? editing.id : 'p-' + uid(), updatedAt: Date.now() }));
+      const i = state.customPlays.findIndex((x) => x.id === np.id);
+      if (i >= 0) state.customPlays[i] = np; else state.customPlays.push(np);
+      rebuildPlays();
+      if (!save()) return;
+      requestPersistence();
+      dirty = false;
+      toast(editing ? 'Änderungen gespeichert' : 'Spielzug gespeichert');
+      afterSaveNavigate('#/spielzug/' + np.id);
+    }
+
+    return {
+      title: editing ? 'Spielzug bearbeiten' : 'Neuer Spielzug',
+      subtitle: editing ? editing.name : 'Eigener Spielzug',
+      back: fallback,
+      tab: 'pb-' + d.side,
+      html,
+      mount(r) {
+        root = r;
+        const form = $('#play-form', root);
+        renderBoard();
+        renderSteps();
+        form.addEventListener('input', (e) => {
+          dirty = true;
+          const t = e.target;
+          if (t.hasAttribute('data-ln')) { const L = d.board.layers[+t.getAttribute('data-ln')]; if (L) L.name = str(t.value, 40) || L.name; }
+          if (t.hasAttribute('data-lt')) { const L = d.board.layers[+t.getAttribute('data-lt')]; if (L) L.note = str(t.value, 800); }
+        });
+        form.addEventListener('submit', (e) => { e.preventDefault(); submit(form); });
+        $('#pf-side', root).addEventListener('click', (e) => {
+          const b = e.target.closest('[data-side]');
+          if (!b) return;
+          d.side = b.getAttribute('data-side');
+          dirty = true;
+          $$('[data-side]', root).forEach((x) => { const on = x === b; x.classList.toggle('is-active', on); x.setAttribute('aria-pressed', String(on)); });
+          if (!BOARD.count(d.board)) { d.board.view = d.side; renderBoard(); }
+        });
+        const video = form.elements.video;
+        video.addEventListener('input', debounce(() => { $('#video-check', root).innerHTML = videoCheckHtml(video.value); }, 200));
+        if (!editing && !d.name) setTimeout(() => { if (!isTouch()) form.elements.name.focus(); }, 50);
+      },
+      on: {
+        'pf-draw': () => {
+          const name = str($('#play-form', root).elements.name.value, 120);
+          openBoardEditor(d.board, name || 'Neuer Spielzug', (b) => {
+            if (JSON.stringify(b) !== JSON.stringify(d.board)) dirty = true;
+            d.board = b;
+            if (root && document.contains(root)) { renderBoard(); renderSteps(); }
+          });
+        },
+        'form-cancel': leave,
+        'nav-back': leave
+      }
+    };
+  }
+
+  /* ---------- Freies Whiteboard ---------- */
+  function pickPlay(cb) {
+    const list = playList.slice().sort((a, b) => a.side.localeCompare(b.side) || byType(a, b));
+    openSheet({
+      title: 'Spielzug als Vorlage',
+      tall: true,
+      body: '<div class="menu-list">' + list.map((p) => '<button class="menu-item" type="button" data-pick="' + esc(p.id) + '">' + icon(SIDES[p.side].icon) +
+        '<span>' + esc(p.name) + '<small>' + esc(SIDES[p.side].label + ' · ' + PLAY_TYPES[p.type]) + '</small></span></button>').join('') + '</div>',
+      onMount(el) {
+        $$('[data-pick]', el).forEach((b) => b.addEventListener('click', () => {
+          const p = getPlay(b.getAttribute('data-pick'));
+          if (p) closeSheet(() => cb(p));
+        }));
+      }
+    });
+  }
+
+  function viewWhiteboard() {
+    if (!state.board) state.board = BOARD.empty('attack');
+    let ed = null;
+    return {
+      title: 'Whiteboard',
+      fullscreen: true,
+      tab: 'pb-board',
+      html: '<div class="wb-host wb-route"></div>',
+      mount(root) {
+        ed = BOARD.mountEditor($('.wb-host', root), state.board, BOARD_UI, {
+          title: 'Whiteboard',
+          onBack: () => goBack('#/playbook'),
+          onChange: (b) => { state.board = b; saveSoon(); },
+          menu: [
+            { icon: 'check', label: 'Als Spielzug speichern', small: 'Mit Namen, Erklärung und Video ins Playbook', run: (api) => {
+              const b = api.getBoard();
+              pendingPlayPrefill = { side: b.view === 'defense' ? 'defense' : 'attack', board: BOARD.clone(b) };
+              go('#/spielzug/neu');
+            } },
+            { icon: 'book', label: 'Spielzug als Vorlage laden', small: 'Einen Spielzug aus dem Playbook aufs Whiteboard holen', run: (api) => pickPlay((p) => {
+              api.setBoard(boardForWhiteboard(p.board));
+              toast('„' + p.name + '“ geladen – mit ↶ rückgängig');
+            }) },
+            { icon: 'plus', label: 'Neues leeres Whiteboard', small: 'Lässt sich mit ↶ rückgängig machen', run: (api) => api.setBoard(BOARD.empty(api.getBoard().view)) }
+          ]
+        });
+      },
+      cleanup() {
+        if (!ed) return;
+        state.board = ed.getBoard();
+        ed.destroy();
+        ed = null;
+        save();
+      }
+    };
+  }
+
+  /* =====================================================================
+     5j. Einstellungen, Backup & Import
      ===================================================================== */
   function importData(text) {
     let raw;
@@ -2595,6 +3273,7 @@
     }
     let drills = 0;
     let trainings = 0;
+    let plays = 0;
     const newTrainings = [];
     (Array.isArray(raw.customDrills) ? raw.customDrills : []).forEach((x) => {
       if (!x || !isId(x.id)) return;
@@ -2610,7 +3289,15 @@
       if (i < 0) { state.trainings.push(t); newTrainings.push(t); trainings++; }
       else if (t.updatedAt > state.trainings[i].updatedAt) { state.trainings[i] = t; trainings++; }
     });
+    (Array.isArray(raw.customPlays) ? raw.customPlays : []).forEach((x) => {
+      if (!x || !isId(x.id) || DEFAULT_PLAY_IDS.has(x.id)) return;
+      const p = normalizePlay(x);
+      const i = state.customPlays.findIndex((c) => c.id === p.id);
+      if (i < 0) { p.updatedAt = p.updatedAt || Date.now(); state.customPlays.push(p); plays++; }
+      else if (p.updatedAt > (state.customPlays[i].updatedAt || 0)) { state.customPlays[i] = p; plays++; }
+    });
     if (raw.kind === 'backup') {
+      if (raw.board && typeof raw.board === 'object' && !(state.board && BOARD.count(state.board))) state.board = BOARD.normalize(raw.board);
       state.favorites = Array.from(new Set(state.favorites.concat(strArr(raw.favorites))));
       state.hiddenDrills = Array.from(new Set(state.hiddenDrills.concat(strArr(raw.hiddenDrills))));
       const st = raw.settings || {};
@@ -2618,6 +3305,7 @@
       if (/^#[0-9a-f]{6}$/i.test(st.brand || '')) state.settings.brand = st.brand.toLowerCase();
     }
     rebuildIndex();
+    rebuildPlays();
     save();
     applyTheme();
     requestPersistence();
@@ -2625,6 +3313,7 @@
     const parts = [];
     if (drills) parts.push(plural(drills, 'Drill', 'Drills'));
     if (trainings) parts.push(plural(trainings, 'Training', 'Trainings'));
+    if (plays) parts.push(plural(plays, 'Spielzug', 'Spielzüge'));
     if (!parts.length) { toast('Nichts Neues – alles war schon vorhanden.'); return; }
     if (newTrainings.length === 1) toast('Importiert: ' + parts.join(', '), { action: 'Öffnen', onAction: () => go('#/trainings/' + newTrainings[0].id) });
     else toast('Importiert: ' + parts.join(', '));
@@ -2661,8 +3350,9 @@
         '<label class="switch"><span class="switch-text"><b>Signal im Live-Modus</b><small>Ton und Vibration, wenn die Zeit eines Blocks abgelaufen ist</small></span>' +
         '<input type="checkbox" id="s-sound"' + (s.sound ? ' checked' : '') + '></label>') +
       sectionCard('Daten & Backup', 'download',
-        '<p class="small muted">Eigene Drills, Trainings und Favoriten sind nur auf diesem Gerät gespeichert. Mit einem Backup überträgst du sie auf ein anderes Gerät oder an andere Coaches. Beim Import wird zusammengeführt – es wird nichts gelöscht.</p>' +
+        '<p class="small muted">Eigene Drills, Spielzüge, Trainings und Favoriten sind nur auf diesem Gerät gespeichert. Mit einem Backup überträgst du sie auf ein anderes Gerät oder an andere Coaches. Beim Import wird zusammengeführt – es wird nichts gelöscht.</p>' +
         '<p class="stats">' + plural(customN, 'eigener Drill', 'eigene Drills') + (modN ? ' · ' + plural(modN, 'angepasster', 'angepasste') : '') +
+        ' · ' + plural(state.customPlays.length, 'eigener Spielzug', 'eigene Spielzüge') +
         ' · ' + plural(state.trainings.length, 'Training', 'Trainings') + ' · ' + plural(state.favorites.length, 'Favorit', 'Favoriten') + '</p>' +
         '<div class="btn-row"><button class="btn" type="button" data-action="s-export">' + icon('download') + 'Backup exportieren</button>' +
         '<label class="btn file-btn">' + icon('upload') + 'Importieren<input type="file" id="s-import" accept=".json,application/json"></label></div>' +
@@ -2747,6 +3437,8 @@
           const data = exportJson('backup', {
             settings: { teamName: s.teamName, brand: s.brand, theme: s.theme, defaultDuration: s.defaultDuration, sound: s.sound },
             customDrills: state.customDrills,
+            customPlays: state.customPlays,
+            board: state.board,
             trainings: state.trainings,
             favorites: state.favorites,
             hiddenDrills: state.hiddenDrills
@@ -2762,7 +3454,7 @@
         's-reset': async () => {
           const ok = await confirmDialog({
             title: 'Alle Daten löschen?',
-            text: 'Eigene Drills, Trainings, Favoriten und Einstellungen auf diesem Gerät werden endgültig gelöscht. Tipp: Vorher ein Backup exportieren.',
+            text: 'Eigene Drills, Spielzüge, Whiteboard, Trainings, Favoriten und Einstellungen auf diesem Gerät werden endgültig gelöscht. Tipp: Vorher ein Backup exportieren.',
             ok: 'Alles löschen',
             danger: true
           });
@@ -2770,6 +3462,7 @@
           try { localStorage.removeItem(STORE_KEY); } catch (e) { /* egal */ }
           state = defaultState();
           rebuildIndex();
+          rebuildPlays();
           applyTheme();
           save();
           toast('Alle Daten gelöscht');
@@ -2869,6 +3562,7 @@
 
   function init() {
     rebuildIndex();
+    rebuildPlays();
     applyTheme();
     if (mqDark) {
       const onScheme = () => { if (state.settings.theme === 'system') applyTheme(); };

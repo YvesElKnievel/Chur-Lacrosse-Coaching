@@ -1,6 +1,11 @@
 # Chur Lacrosse – Trainingsplaner
 
-Eine Web-App für Lacrosse-Coaches: Drills nachschlagen, Trainings per Zufall oder Baustein für Baustein planen und das Training mit Timer auf dem Platz durchführen.
+Eine Web-App für Lacrosse-Coaches und Spieler mit zwei Rubriken:
+
+- **Training:** Drills nachschlagen, Trainings per Zufall oder Baustein für Baustein planen und das Training mit Timer auf dem Platz durchführen.
+- **Playbook:** Taktik für Attack und Defense Schritt für Schritt auf dem Spielfeld anschauen, mit Erklärungen, Videos und einem Whiteboard zum Zeichnen.
+
+Oben in der Kopfzeile wechselt man zwischen den Rubriken.
 
 Die App läuft im Browser auf **iPhone, Android, Tablet und Computer**. Man kann sie wie eine normale App auf den Home-Bildschirm legen, und nach dem ersten Öffnen funktioniert sie auch **offline**. Es gibt keinen Server, kein Login und keine Kosten: GitHub Pages hostet sie gratis.
 
@@ -16,6 +21,9 @@ Die App läuft im Browser auf **iPhone, Android, Tablet und Computer**. Man kann
 | **Baustein-Modus** | Das eigene Training zusammenstellen: Drills und Pausen hinzufügen, die Reihenfolge per Ziehen ändern, Dauer anpassen, Stationen gleichzeitig laufen lassen und Notizen schreiben. Eine Anzeige zeigt, ob die Zielzeit passt. |
 | **Meine Trainings** | Trainings mit Datum und Startzeit speichern. Teilen als Text (z. B. WhatsApp), drucken oder als PDF sichern, duplizieren, als Datei an andere Coaches schicken. |
 | **Live-Modus** | Auf dem Platz: Timer pro Block, Signal mit Ton und Vibration beim Ablauf, Bildschirm bleibt an, Erklärung zum Aufklappen und Vorschau auf den nächsten Block. |
+| **Playbook** | 11 Spielzüge für **Attack** (2-3-1, Pick & Roll, Fast Break, Überzahl, Ride …) und **Defense** (Grundstellung, Slides, Unterzahl, Clear …). Jeder Spielzug läuft auf dem Spielfeld **Schritt für Schritt** ab, mit Erklärung pro Schritt, Schlüsselpunkten, typischen Fehlern und Video. Vollbild zum Zeigen auf dem Tablet. |
+| **Whiteboard** | Digitale Taktiktafel, mit dem Finger steuerbar: Spieler, Gegner, Goalie, Ball, Hütchen, Laufwege, Pässe, Dodges, Blocks, Stift, Text und Zonen. Elemente ziehen, mit zwei Fingern zoomen. **Ebenen** sind die Schritte eines Spielzugs und erscheinen beim Präsentieren nacheinander. Das **Gegnertor** ist immer oben (rot) und **unser Tor** unten (blau), damit die Spieler sofort sehen, wohin es geht. |
+| **Eigene Spielzüge** | Auf dem Whiteboard zeichnen und mit Namen, Erklärung pro Schritt und Video ins Playbook speichern. Teilen per **Link** (öffnet sich direkt in der App), als Text oder als Datei. |
 | **Einstellungen** | Teamname, Teamfarbe, Hell- oder Dunkel-Modus, Standard-Dauer sowie Backup exportieren und importieren. |
 
 ---
@@ -73,8 +81,9 @@ Nach der Installation startet die App ohne Browser-Leiste und funktioniert offli
 ## Wo werden die Daten gespeichert?
 
 - Die **Standard-Drills** stehen in `js/drills.js` und sind für alle gleich.
-- **Eigene Drills, Trainings, Favoriten und Einstellungen** bleiben **nur auf dem jeweiligen Gerät** im Speicher des Browsers. Es gibt keinen Server und kein Konto, deshalb verlassen keine Daten das Gerät. Dafür gibt es aber auch **keine automatische Synchronisation** zwischen Geräten oder Coaches.
-- **Austausch zwischen Coaches:** Ein Training oder Drill wird über **⋯ → «Als Datei teilen»** verschickt. Die Empfängerin oder der Empfänger importiert die Datei unter **Einstellungen → Importieren**. Beim Import wird zusammengeführt, gelöscht wird nichts.
+- **Eigene Drills, Spielzüge, Trainings, Favoriten, das Whiteboard und die Einstellungen** bleiben **nur auf dem jeweiligen Gerät** im Speicher des Browsers. Es gibt keinen Server und kein Konto, deshalb verlassen keine Daten das Gerät. Dafür gibt es aber auch **keine automatische Synchronisation** zwischen Geräten oder Coaches.
+- **Spielzüge an Spieler schicken:** Im Spielzug **⋯ → «Link teilen»**. Der ganze Spielzug steckt im Link, z. B. für den Team-Chat. Wer ihn öffnet, sieht den Spielzug sofort und kann ihn ins eigene Playbook übernehmen.
+- **Austausch zwischen Coaches:** Ein Training, Drill oder Spielzug wird über **⋯ → «Als Datei teilen»** verschickt. Die Empfängerin oder der Empfänger importiert die Datei unter **Einstellungen → Importieren**. Beim Import wird zusammengeführt, gelöscht wird nichts.
 - **Backup / Gerätewechsel:** **Einstellungen → Backup exportieren**, auf dem neuen Gerät **Importieren**.
 - **Tipp für iPhone:** Die App auf den Home-Bildschirm legen und ab und zu ein Backup machen. Safari löscht Daten von Webseiten, die man lange nicht besucht hat.
 
@@ -90,6 +99,10 @@ Drills, die in der App erfasst werden, sieht nur das eigene Gerät. So kommt ein
 4. Den Code **direkt unter der Zeile `window.CL_DRILLS = [`** einfügen und **«Commit changes»** klicken.
 
 Nach dem Update ist der Drill bei allen sichtbar. Wer ihn ursprünglich erfasst hat, kann im Drill-Menü **«Auf Standard zurücksetzen»** wählen, damit nur noch die gemeinsame Version gilt. Alle möglichen Felder sind oben in `js/drills.js` beschrieben.
+
+### Spielzüge für alle ins Playbook
+
+Genau gleich wie bei den Drills: Spielzug in der App zeichnen, dann **⋯ → «Als Code kopieren»** und den Code in **`js/plays.js`** einfügen, direkt unter der Zeile `window.CL_PLAYS = [`. Bei den mitgelieferten Spielzügen öffnet der Video-Knopf eine YouTube-Suche. Wer ein passendes Video hat, trägt den Link im Feld `video` ein.
 
 ### Videos
 
@@ -127,7 +140,9 @@ Dann im Browser `http://localhost:8000` öffnen. Ein Doppelklick auf `index.html
 | `css/app.css` | Design (hell und dunkel, Handy und Computer) |
 | `js/drills.js` | Standard-Drill-Datenbank |
 | `js/generator.js` | Logik für die Zufalls-Trainings |
-| `js/app.js` | Ansichten, Speicher, Baustein- und Live-Modus |
+| `js/plays.js` | Standard-Spielzüge des Playbooks |
+| `js/board.js` | Whiteboard: Spielfeld, Zeichnen, Ebenen, Touch-Steuerung |
+| `js/app.js` | Ansichten, Speicher, Baustein- und Live-Modus, Playbook |
 | `sw.js` | Offline-Funktion und Updates |
 | `manifest.webmanifest`, `icons/` | Installation als App |
 | `.nojekyll` | sorgt dafür, dass GitHub Pages die Dateien unverändert ausliefert |
