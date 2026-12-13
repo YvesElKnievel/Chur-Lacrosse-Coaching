@@ -60,7 +60,8 @@
   const ours231 = () => Object.keys(P).map((k) => own(P[k][0], P[k][1], k));
   const theirs231 = () => Object.keys(P).map((k) => opp(P[k][0], P[k][1]));
   const guards = (team, dist, labels) => Object.keys(P).map((k) => guard(team, P[k][0], P[k][1], labels ? labels[k] : '', dist && dist[k]));
-  const DLAB = { A1: 'D1', A2: 'D2', A3: 'D3', M3: 'M3', M1: 'M1', M2: 'M2' };
+  /* Unsere Verteidigung: drei Close-Defender (D1–D3), zwei Kurzstock-Middies (M1, M2) und immer ein LSM (Langstock-Middie) */
+  const DLAB = { A1: 'D1', A2: 'D2', A3: 'D3', M3: 'LSM', M1: 'M1', M2: 'M2' };
 
   /** Spieler einer Aufstellung { Label: [x, y] }; labels: eigene Beschriftung je Position */
   const lineup = (side, pos, labels) => Object.keys(pos).map((k) => (side === 'own' ? own : opp)(pos[k][0], pos[k][1], (labels && labels[k]) || k));
@@ -579,8 +580,9 @@
       side: 'defense',
       type: 'grundlagen',
       level: 'einsteiger',
-      summary: 'Die Basis jeder Verteidigung: Jeder Verteidiger steht zwischen seinem Gegenspieler und dem eigenen Tor. Am Ball wird Druck gemacht, weiter weg vom Ball rücken die Verteidiger nach innen und helfen.',
+      summary: 'Die Basis jeder Verteidigung: Jeder Verteidiger steht zwischen seinem Gegenspieler und dem eigenen Tor. Am Ball wird Druck gemacht, weiter weg vom Ball rücken die Verteidiger nach innen und helfen. Auf dem Feld stehen drei Close-Defender (D1–D3), zwei Kurzstock-Middies (M1, M2) und immer ein LSM – ein Middie mit langem Stock.',
       keys: [
+        'Aufstellung: D1–D3 mit langem Stock, dazu immer ein LSM (Long Stick Middie) und zwei Kurzstock-Middies',
         'Ball – Mann – Tor: immer zwischen Gegenspieler und Tor',
         'Am Ball: Druck machen, Stock auf die Hände des Gegners, Füsse bewegen',
         'Weg vom Ball: nach innen sinken, Kopf drehen – Ball und Gegenspieler sehen',
@@ -595,7 +597,7 @@
       board: {
         view: 'defense',
         layers: turn([
-          step('Grundstellung', 'Ball beim Gegner oben rechts. Der Verteidiger am Ball steht eng, die anderen rücken je nach Entfernung zum Ball nach innen.',
+          step('Grundstellung', 'Ball beim Gegner oben rechts. Der Verteidiger am Ball steht eng, die anderen rücken je nach Entfernung zum Ball nach innen. Der LSM deckt den Gegner an der Crease – mit dem langen Stock schützt er die Mitte vor dem Tor.',
             theirs231().concat(guards('own', { A3: 8, M1: 7, A2: 7.5 }, DLAB), [own(30, 16.3, 'G'), ball(40.6, 33.6)])),
           step('Das Hole schützen', 'Der Raum direkt vor dem Tor („Hole“) wird immer geschützt. Auf der ballfernen Seite hat jeder ein Auge beim Ball und eines beim Gegenspieler.', [
             zone(30, 22, 6, 'yellow'), text(35.4, 23, 'Hole', 'yellow')
@@ -634,7 +636,7 @@
           step('Dodge & Slide', 'Der Gegner oben rechts schlägt seinen Verteidiger M2. D3, der Nachbar am Wing, rückt sofort aus und stellt sich dem Ballträger („Slide!“).', [
             dodge(39, 32, 43, 24.5, red({ cx: 44.5, cy: 30 })), run(37, 28.3, 40, 25.4), run(40, 16.1, 42, 21.4)
           ]),
-          step('Rotation', 'Jetzt ist der rechte Wing frei. M3 rotiert von der Crease zu ihm, M1 sinkt zur Crease. M2 läuft zurück in die Mitte und übernimmt den nächsten offenen Spieler.', [
+          step('Rotation', 'Jetzt ist der rechte Wing frei. Der LSM rotiert von der Crease zu ihm, M1 sinkt zur Crease. M2 läuft zurück in die Mitte und übernimmt den nächsten offenen Spieler.', [
             run(30, 20.8, 44.2, 17.8, { cx: 38, cy: 21.5 }), run(24.3, 25.8, 29, 23.4), run(40, 25.4, 33.6, 28.8)
           ])
         ])
@@ -665,7 +667,7 @@
         layers: turn([
           step('Aufstellung', 'Ball hinter dem Tor (X). Die Verteidiger sinken nach innen, damit niemand frei vor dem Tor steht.',
             theirs231().concat(guards('own', { A2: 6, A3: 6, M1: 7, M2: 7 }, DLAB), [own(30, 16.3, 'G'), ball(31.6, 4.4)])),
-          step('Dodge & Crease-Slide', 'Der Angreifer dodged um die rechte Torseite. D1 bleibt dran und drängt nach aussen, M3 an der Crease ist Hot und kommt ihm entgegen.', [
+          step('Dodge & Crease-Slide', 'Der Angreifer dodged um die rechte Torseite. D1 bleibt dran und drängt nach aussen, der LSM an der Crease ist Hot und kommt ihm entgegen.', [
             dodge(30, 6, 37.8, 14.4, red({ cx: 39.5, cy: 5.5 })), run(30, 10.2, 35.4, 12.4, { cx: 35, cy: 9.4 }), run(30, 20.8, 36.4, 17.8)
           ]),
           step('Crease zumachen', 'Jetzt ist der Crease-Angreifer frei. D2 von der ballfernen Seite sinkt sofort zur Crease. Oben rücken alle eine Position nach.', [
@@ -697,7 +699,7 @@
       board: {
         view: 'defense',
         layers: turn([
-          step('Box + Crease', 'Vier Verteidiger bilden eine Box, einer steht an der Crease. Die Gegner stehen in einer 3-3-Aufstellung.', [
+          step('Box + Crease', 'Vier Verteidiger bilden eine Box, einer steht an der Crease. Auf dem Feld: die drei Close-Defender, der LSM und ein Kurzstock-Middie. Die Gegner stehen in einer 3-3-Aufstellung.', [
             opp(18, 31), opp(30, 33), opp(42, 31), opp(17, 17), opp(30, 24.6), opp(43, 17),
             own(24, 27, '1'), own(36, 27, '2'), own(22, 19.4, '3'), own(38, 19.4, '4'), own(30, 20.4, '5'), own(30, 16.2, 'G'), ball(16.4, 32.6)
           ]),
@@ -735,7 +737,7 @@
         layers: turn([
           step('Save & Break-out', 'Sobald der Goalie den Ball hat: „Break!“ Die Verteidiger laufen breit Richtung Seitenlinien, einer hinter das Tor. So hat der Goalie mehrere Anspielstationen.', [
             own(30, 16.3, 'G'), ball(31.8, 17.8), own(22, 20, 'D1'), own(38, 20, 'D2'), own(34.6, 23, 'D3'),
-            own(14, 42, 'M1'), own(46, 42, 'M2'), own(30, 47, 'M3'), opp(25, 28), opp(36, 29), opp(30, 36),
+            own(14, 42, 'M1'), own(46, 42, 'M2'), own(30, 47, 'LSM'), opp(25, 28), opp(36, 29), opp(30, 36),
             run(22, 20, 8, 26), run(38, 20, 52, 26), run(34.6, 23, 34.4, 7.4, { cx: 43, cy: 13 })
           ]),
           step('Outlet-Pass', 'Der Goalie spielt den freien Verteidiger an – meist auf der Seite weg vom Druck. D1 läuft mit dem Ball an der Seitenlinie nach vorne, solange niemand kommt.', [
@@ -770,9 +772,9 @@
       board: {
         view: 'defense',
         layers: turn([
-          step('Aufstellung', 'Ball beim Gegner oben rechts. M3 steht an der Crease und ist heute „Hot“ – er hilft als Erster.',
+          step('Aufstellung', 'Ball beim Gegner oben rechts. Der LSM steht an der Crease und ist heute „Hot“ – er hilft als Erster.',
             theirs231().concat(guards('own', { A3: 8, M1: 7, A2: 7.5 }, DLAB), [own(30, 16.3, 'G'), ball(40.6, 33.6)])),
-          step('Dodge & Hot', 'Der Gegner oben rechts schlägt M2 Richtung Mitte. M3 verlässt die Crease und tritt ihm entgegen, bevor er schiessen kann.', [
+          step('Dodge & Hot', 'Der Gegner oben rechts schlägt M2 Richtung Mitte. Der LSM verlässt die Crease und tritt ihm mit dem langen Stock entgegen, bevor er schiessen kann.', [
             dodge(39, 32, 33.4, 24.6, red({ cx: 40.5, cy: 26.5 })), run(37, 28.3, 35.6, 26.4), run(30, 20.8, 32.6, 22.6)
           ]),
           step('2. Slide', 'Jetzt ist der Crease-Angreifer frei. D2 von der ballfernen Seite übernimmt ihn, M1 sinkt nach unten und deckt den linken Wing ab. Frei bleibt der Gegner, der am weitesten vom Ball weg ist.', [
@@ -804,7 +806,7 @@
       board: {
         view: 'defense',
         layers: turn([
-          step('Aufstellung', 'Drei Verteidiger oben (1, 2, 3) und drei vor dem Tor (4, 5, 6). Die Kreise zeigen ungefähr, wer für welchen Raum zuständig ist. Ball beim Gegner oben links.',
+          step('Aufstellung', 'Drei Verteidiger oben (1, 2, 3) und drei vor dem Tor (4, 5, 6). Oben stehen die Middies – einer davon ist immer der LSM –, vor dem Tor die Close-Defender. Die Kreise zeigen ungefähr, wer für welchen Raum zuständig ist. Ball beim Gegner oben links.',
             theirs231().concat(Z33.map((p, i) => own(p[0], p[1], String(i + 1))), Z33.map((p) => zone(p[0], p[1], 5, 'yellow')), [own(30, 16.3, 'G'), ball(19.4, 30.4)])),
           step('Ball auf dem Wing', 'Kommt der Ball auf den Wing, geht 4 auf Druck. Alle verschieben zur Ballseite: 5 deckt die Crease, 1 sinkt, die ballferne Seite (3 und 6) rückt in die Mitte.', [
             pass(19.6, 30.6, 13.4, 19, RED), run(19, 18.5, 15.4, 18.6), run(30, 20.6, 26.6, 20.6), run(20, 29, 21.4, 25),
