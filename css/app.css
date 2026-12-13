@@ -1294,3 +1294,16 @@ a.notice > div { flex: 1; min-width: 0; }
 .ev-link { border: 1px solid var(--accent); }
 .ev-link .link-btn { display: inline; margin-top: 2px; }
 .sheet-sub { margin: 14px 0 4px; font-size: 12px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3); }
+
+/* Serien-Termine */
+.ev-series-box { display: grid; gap: 14px; padding: 14px; border: 1px dashed var(--border-strong); border-radius: 14px; background: var(--surface-2); }
+.ev-series-box[hidden] { display: none; }
+.wd-chips, .date-chips { --pc: var(--accent); }
+.wd-chips .check-chip span { min-width: 46px; justify-content: center; padding: 0 10px; }
+.date-chips { gap: 6px; margin-top: 8px; }
+.date-chips .check-chip span { height: 34px; padding: 0 10px; font-size: 13px; }
+.date-chips .check-chip input:not(:checked) + span { color: var(--text-3); text-decoration: line-through; }
+.series-prev .small b { color: var(--text); }
+.warn-text { color: var(--danger); font-weight: 700; }
+.ev-series { display: flex; align-items: center; gap: 6px; margin-top: 4px; color: var(--text-2); font-size: 14px; font-weight: 700; }
+.ev-series .ic { width: 16px; height: 16px; color: var(--accent); }

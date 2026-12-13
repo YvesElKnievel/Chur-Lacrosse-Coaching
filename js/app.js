@@ -3732,6 +3732,35 @@
   const evKey = (e) => e.date + ' ' + (e.time || '99:99');
   const byEv = (a, b) => evKey(a).localeCompare(evKey(b));
   const evEnd = (e) => (parseHM(e.time) == null ? '' : fmtHM(parseHM(e.time) + e.duration));
+  /* ---------- Serien (wiederkehrende Termine) ---------- */
+  const SERIES_MAX = 100;
+  const WD_ORDER = [1, 2, 3, 4, 5, 6, 0];   // Mo … So
+  const dateISO = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  const fmtDateYear = (iso) => { const d = isoToDate(iso); return d ? d.getDate() + '. ' + MON[d.getMonth()] + ' ' + d.getFullYear() : ''; };
+  /** Alle Daten von start bis until an den Wochentagen wds (0 = So), jede bzw. jede zweite Woche. */
+  function seriesDates(start, until, wds, every) {
+    const out = [];
+    const s0 = isoToDate(start);
+    const u = isoToDate(until);
+    if (!s0 || !u || u < s0 || !wds.length) return out;
+    const monday = new Date(s0);
+    monday.setDate(s0.getDate() - ((s0.getDay() + 6) % 7));
+    for (const d = new Date(s0); d <= u && out.length <= SERIES_MAX; d.setDate(d.getDate() + 1)) {
+      if (wds.indexOf(d.getDay()) < 0) continue;
+      const week = Math.floor(Math.round((d - monday) / 86400000) / 7);
+      if (week % (every || 1)) continue;
+      out.push(dateISO(d));
+    }
+    return out;
+  }
+  function seriesText(wds, every, last) {
+    const days = WD_ORDER.filter((w) => wds.indexOf(w) >= 0).map((w) => WD[w]);
+    const list = days.length > 1 ? days.slice(0, -1).join(', ') + ' & ' + days[days.length - 1] : days[0] || '';
+    return (every === 2 ? 'Alle 2 Wochen' : 'Jede Woche') + ' ' + list + (last ? ' · bis ' + fmtDateYear(last) : '');
+  }
+  /** Dieser und alle folgenden Termine derselben Serie (sortiert). */
+  const seriesFrom = (ev) => (ev.seriesId ? cloud.events.filter((e) => e.seriesId === ev.seriesId && e.date >= ev.date) : [ev]);
+
   const evWhen = (e) => fmtDateLong(e.date) + (e.time ? ' · ' + e.time + '–' + evEnd(e) : '');
   const getEvent = (id) => cloud.events.find((e) => e.id === id) || null;
   const memberById = (u) => cloud.members.find((m) => m.uid === u) || null;
@@ -3858,6 +3887,8 @@
       plan,
       planBy: str(d.planBy, 60),
       rsvp,
+      seriesId: isId(d.seriesId) ? d.seriesId : '',
+      seriesInfo: str(d.seriesInfo, 120),
       createdAt: Number(d.createdAt) || 0
     };
   }
@@ -5053,7 +5084,13 @@
 
   /* ---------- Team-Ansichten ---------- */
   /** Liefert eine Ansicht, solange (noch) kein Team-Zugang besteht – sonst null. */
+  /** Zeigt Laden/Login/Freigabe statt der Ansicht – und baut sie neu auf, sobald die Daten da sind. */
   function teamGuard(base) {
+    const v = teamGuardView(base);
+    if (v && !v.cloudRefresh) v.cloudRefresh = true;
+    return v;
+  }
+  function teamGuardView(base) {
     const st = cloudStateView(base);
     if (st) return st;
     if (!cloud.user) {
@@ -5183,6 +5220,7 @@
       (isResp ? '<span class="badge badge-custom">' + icon('flag') + 'Du bist verantwortlich</span>' : '') + '</div>' +
       '<h1>' + esc(ev.title) + '</h1><p class="lead">' + esc(evWhen(ev)) + '</p>' +
       (ev.place ? '<p class="ev-place">' + icon('pin') + esc(ev.place) + '</p>' : '') +
+      (ev.seriesInfo ? '<p class="ev-series">' + icon('refresh') + esc(ev.seriesInfo) + '</p>' : '') +
       '<div class="facts">' + fact('users', String(ro.yes.length), 'Dabei') + fact('x', String(ro.no.length), 'Nicht dabei') +
       fact('clock', String(ro.open.length), 'Offen') + fact('flag', resp ? firstName(resp) : 'offen', 'Leitung') + '</div></section>';
     if (ev.note) html += sectionCard('Info', 'note', '<p>' + nl2br(ev.note) + '</p>', 'notes');
@@ -5296,11 +5334,37 @@
         },
         'ev-uncancel': () => cloud.driver.db.update(teamPath('events/' + ev.id), { cancelled: false, updatedAt: Date.now() }).catch(writeError),
         'ev-delete': async () => {
-          const ok = await confirmDialog({ title: 'Termin löschen?', text: '„' + ev.title + '“ am ' + fmtDateShort(ev.date) + ' wird mit allen An- und Abmeldungen gelöscht.', ok: 'Löschen', danger: true });
-          if (!ok) return;
-          cloud.driver.db.del(teamPath('events/' + ev.id)).catch(writeError);
-          toast('Termin gelöscht');
-          goBack('#/team');
+          const next = seriesFrom(ev);
+          const delMany = async (list) => {
+            const ok = await confirmDialog({
+              title: list.length > 1 ? plural(list.length, 'Termin', 'Termine') + ' löschen?' : 'Termin löschen?',
+              text: list.length > 1
+                ? 'Gelöscht werden alle Termine dieser Serie ab ' + fmtDateShort(ev.date) + ' bis ' + fmtDateShort(list[list.length - 1].date) + ', mit allen An- und Abmeldungen.'
+                : '„' + ev.title + '“ am ' + fmtDateShort(ev.date) + ' wird mit allen An- und Abmeldungen gelöscht.',
+              ok: 'Löschen',
+              danger: true
+            });
+            if (!ok) return;
+            cloud.driver.db.batch(list.map((e) => ({ op: 'delete', path: teamPath('events/' + e.id) }))).catch(writeError);
+            toast(list.length > 1 ? plural(list.length, 'Termin', 'Termine') + ' gelöscht' : 'Termin gelöscht');
+            goBack('#/team');
+          };
+          if (next.length < 2) { delMany([ev]); return; }
+          openSheet({
+            title: 'Termin aus einer Serie löschen',
+            body: '<div class="menu-list">' + menuItem('evd-one', 'trash', 'Nur diesen Termin', fmtDateShort(ev.date)) +
+              menuItem('evd-next', 'layers', 'Diesen und alle folgenden', plural(next.length, 'Termin', 'Termine') + ' bis ' + fmtDateShort(next[next.length - 1].date), true) + '</div>',
+            onMount(el) {
+              el.addEventListener('click', (e) => {
+                const b = e.target.closest('[data-action]');
+                if (!b) return;
+                const a = b.getAttribute('data-action');
+                if (a !== 'evd-one' && a !== 'evd-next') return;
+                e.stopPropagation();
+                closeSheet(() => delMany(a === 'evd-one' ? [ev] : next));
+              });
+            }
+          });
         },
         'rsvp-comment': () => openRsvpComment(ev.id),
         'rsvp-clear': () => setRsvp(ev.id, '', null, cloud.user.uid),
@@ -5360,7 +5424,7 @@
     if (g) return g;
     if (!isCoachRole()) return messageView('Nur für Coaches', 'Termine ansetzen und bearbeiten können Coaches und Admins.', '#/team');
     const ev = id ? getEvent(id) : null;
-    if (id && !ev) return messageView('Termin nicht gefunden', 'Diesen Termin gibt es nicht (mehr).', '#/team');
+    if (id && !ev) return Object.assign(messageView('Termin nicht gefunden', 'Diesen Termin gibt es nicht (mehr).', '#/team'), { cloudRefresh: ['events'] });
     const last = cloud.events.slice().sort((a, b) => a.createdAt - b.createdAt).pop();
     const d = ev || {
       title: (last && last.title) || 'Training', date: todayISO(), time: (last && last.time) || state.settings.lastStartTime || '19:00',
@@ -5369,10 +5433,12 @@
     const opt = (val, label, cur) => '<option value="' + esc(val) + '"' + (val === cur ? ' selected' : '') + '>' + esc(label) + '</option>';
     const trs = state.trainings.filter((t) => t.items.length).sort((a, b) => b.updatedAt - a.updatedAt);
     const planCur = ev && ev.plan ? '__keep' : '';
+    const following = ev ? seriesFrom(ev) : [];
+    const startWd = (isoToDate(d.date) || new Date()).getDay();
     const html = '<form class="form" id="ev-form" novalidate><div class="form-error" id="form-error" role="alert" tabindex="-1" hidden></div>' +
       '<section class="form-group">' +
       '<label class="field"><span>Titel</span><input name="title" maxlength="120" autocomplete="off" value="' + esc(d.title) + '"></label>' +
-      '<div class="grid-2"><label class="field"><span>Datum *</span><input name="date" type="date" value="' + esc(d.date) + '"></label>' +
+      '<div class="grid-2"><label class="field"><span id="ev-date-label">Datum *</span><input name="date" type="date" value="' + esc(d.date) + '"></label>' +
       '<label class="field"><span>Beginn</span><input name="time" type="time" value="' + esc(d.time) + '"></label></div>' +
       '<div class="grid-2"><label class="field"><span>Dauer (Min.)</span><input name="duration" type="number" inputmode="numeric" min="15" max="300" value="' + d.duration + '"></label>' +
       '<label class="field"><span>Ort</span><input name="place" maxlength="120" autocomplete="off" placeholder="z. B. Halle" value="' + esc(d.place) + '"></label></div>' +
@@ -5386,20 +5452,94 @@
       opt('__new', 'Selbst zusammenstellen (Baustein-Modus)', planCur) +
       (trs.length ? '<optgroup label="Aus „Meine Trainings“">' + trs.map((t) => opt('t:' + t.id, t.title + ' · ' + fmtMin(planTotal(t.items)), planCur)).join('') + '</optgroup>' : '') +
       '</select><small id="ev-plan-hint">' + (ev ? 'Die verantwortliche Person kann den Plan später noch ändern.' : 'Ohne festen Plan schlägt die App ein Training passend zu den Anmeldungen vor. Bei Wiederholung gilt ein gewählter Plan für den ersten Termin.') + '</small></label>' +
-      (ev ? '' : '<label class="field"><span>Wiederholen</span><select name="repeat">' + opt('1', 'Nur dieses Datum', '1') +
-        [4, 8, 12, 16, 20, 26].map((n) => opt(String(n), 'Jede Woche – ' + n + ' Termine', '')).join('') + '</select></label>') +
+      (ev ? '' : '<label class="field"><span>Wiederholen</span><select name="repeat">' + opt('0', 'Nicht wiederholen', '0') +
+        opt('1', 'Jede Woche', '') + opt('2', 'Alle 2 Wochen', '') + '</select></label>' +
+        '<div id="ev-series" class="ev-series-box" hidden>' +
+        '<fieldset class="field"><legend>An diesen Tagen</legend><div class="chips wrap wd-chips">' +
+        WD_ORDER.map((w) => '<label class="check-chip"><input type="checkbox" name="wd" value="' + w + '"' + (w === startWd ? ' checked' : '') + '><span>' + WD[w] + '</span></label>').join('') +
+        '</div></fieldset>' +
+        '<label class="field"><span>Bis *</span><input name="until" type="date" value="' + esc(addDaysISO(d.date, 7 * 12)) + '"></label>' +
+        '<div id="ev-series-prev" class="series-prev" aria-live="polite"></div></div>') +
+      (ev && following.length > 1 ? '<label class="field"><span>Änderungen übernehmen für</span><select name="scope">' +
+        opt('one', 'Nur diesen Termin', 'one') + opt('next', 'Diesen und alle folgenden (' + plural(following.length, 'Termin', 'Termine') + ')', '') +
+        '</select><small>Datum und Trainingsplan ändern sich nur bei diesem Termin.</small></label>' : '') +
       '</section><div class="form-actions"><button class="btn" type="button" data-action="nav-back" data-fallback="' + esc(base.back) + '">Abbrechen</button>' +
       '<button class="btn btn-primary" type="submit">' + icon('check') + (ev ? 'Speichern' : 'Ansetzen') + '</button></div></form>';
     return Object.assign(base, {
       html,
       mount(root) {
         const form = $('#ev-form', root);
+        // Serie: Vorschau aller Daten; einzelne Daten (z. B. Ferien) lassen sich abwählen
+        const excluded = new Set();
+        let wdTouched = false;
+        let untilTouched = false;
+        const seriesBox = $('#ev-series', form);
+        const every = () => clampInt(form.elements.repeat ? form.elements.repeat.value : 0, 0, 2, 0);
+        const wdsSel = () => $$('input[name="wd"]', form).filter((x) => x.checked).map((x) => +x.value);
+        const planned = () => seriesDates(form.elements.date.value, form.elements.until.value, wdsSel(), every());
+        function seriesPreview() {
+          if (!seriesBox) return;
+          const rep = every() > 0;
+          seriesBox.hidden = !rep;
+          $('#ev-date-label', form).textContent = rep ? 'Ab *' : 'Datum *';
+          if (!rep) return;
+          const all = planned();
+          const prev = $('#ev-series-prev', form);
+          if (!wdsSel().length) { prev.innerHTML = '<p class="small warn-text">Bitte mindestens einen Wochentag wählen.</p>'; return; }
+          if (!all.length) { prev.innerHTML = '<p class="small warn-text">Im gewählten Zeitraum gibt es keinen Termin. Prüfe „Ab“ und „Bis“.</p>'; return; }
+          if (all.length > SERIES_MAX) { prev.innerHTML = '<p class="small warn-text">Mehr als ' + SERIES_MAX + ' Termine – bitte den Zeitraum kürzen.</p>'; return; }
+          prev.innerHTML = '<p class="small"><b id="ev-series-count"></b> · Tippe ein Datum an, um es auszulassen (z. B. Ferien).</p>' +
+            '<div class="chips wrap date-chips">' + all.map((x) => {
+              const dt = isoToDate(x);
+              return '<label class="check-chip"><input type="checkbox" data-xd="' + x + '"' + (excluded.has(x) ? '' : ' checked') + '><span>' + WD[dt.getDay()] + ' ' + dt.getDate() + '.' + (dt.getMonth() + 1) + '.</span></label>';
+            }).join('') + '</div>';
+          seriesCount();
+        }
+        function seriesCount() {
+          const el = $('#ev-series-count', form);
+          if (!el) return;
+          const n = planned().filter((x) => !excluded.has(x)).length;
+          el.textContent = plural(n, 'Termin', 'Termine');
+        }
+        if (seriesBox) {
+          form.addEventListener('change', (e) => {
+            const t = e.target;
+            if (t.hasAttribute('data-xd')) {
+              if (t.checked) excluded.delete(t.getAttribute('data-xd')); else excluded.add(t.getAttribute('data-xd'));
+              seriesCount();
+              return;
+            }
+            if (t.name === 'wd') wdTouched = true;
+            if (t.name === 'until') untilTouched = true;
+            const dt = t.name === 'date' ? isoToDate(t.value) : null;
+            if (dt && !wdTouched) $$('input[name="wd"]', form).forEach((x) => { x.checked = +x.value === dt.getDay(); });
+            if (dt && !untilTouched) form.elements.until.value = addDaysISO(t.value, 7 * 12);
+            if (['repeat', 'wd', 'date', 'until'].indexOf(t.name) >= 0) seriesPreview();
+          });
+          seriesPreview();
+        }
         form.addEventListener('submit', async (e) => {
           e.preventDefault();
           const fd = new FormData(form);
           const date = String(fd.get('date') || '');
           const errEl = $('#form-error', form);
-          if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { errEl.textContent = 'Bitte ein Datum wählen.'; errEl.hidden = false; errEl.focus(); return; }
+          const showErr = (msg) => { errEl.textContent = msg; errEl.hidden = false; errEl.focus(); };
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { showErr('Bitte ein Datum wählen.'); return; }
+          let dates = [date];
+          let seriesId = '';
+          let seriesInfo = '';
+          if (!ev && every() > 0) {
+            const all = planned();
+            if (!wdsSel().length) { showErr('Bitte mindestens einen Wochentag wählen.'); return; }
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(String(fd.get('until') || ''))) { showErr('Bitte bei „Bis“ ein Datum wählen.'); return; }
+            if (all.length > SERIES_MAX) { showErr('Mehr als ' + SERIES_MAX + ' Termine – bitte den Zeitraum kürzen.'); return; }
+            dates = all.filter((x) => !excluded.has(x));
+            if (!dates.length) { showErr('Im gewählten Zeitraum bleibt kein Termin übrig.'); return; }
+            if (dates.length > 1) {
+              seriesId = 's' + uid();
+              seriesInfo = seriesText(wdsSel(), every(), dates[dates.length - 1]);
+            }
+          }
           const respId = String(fd.get('responsible') || '');
           const data = {
             title: str(fd.get('title'), 120) || 'Training',
@@ -5422,32 +5562,41 @@
           }
           const db = cloud.driver.db;
           if (ev) {
+            const common = Object.assign({}, data);
+            delete common.date;
             if (planJson !== null && (planJson || ev.plan)) Object.assign(data, { planJson, planBy: planJson ? myName() : '' });
-            db.update(teamPath('events/' + ev.id), data).catch(writeError);
-            toast('Termin gespeichert');
+            const others = fd.get('scope') === 'next' ? following.filter((x) => x.id !== ev.id) : [];
+            if (others.length) {
+              db.batch([{ op: 'update', path: teamPath('events/' + ev.id), data }]
+                .concat(others.map((x) => ({ op: 'update', path: teamPath('events/' + x.id), data: common })))).catch(writeError);
+              toast(plural(others.length + 1, 'Termin', 'Termine') + ' gespeichert');
+            } else {
+              db.update(teamPath('events/' + ev.id), data).catch(writeError);
+              toast('Termin gespeichert');
+            }
             if (buildNew) {
               go('#/termin/' + ev.id, true);
               openEventBuilder(Object.assign({}, ev, data), { items: [] });
             } else afterSaveNavigate('#/termin/' + ev.id);
             return;
           }
-          const n = clampInt(fd.get('repeat'), 1, 26, 1);
+          const n = dates.length;
           const now = Date.now();
           const ops = [];
           let firstId = '';
-          for (let i = 0; i < n; i++) {
+          dates.forEach((day, i) => {
             const eid = 'e' + uid();
             if (!firstId) firstId = eid;
             const withPlan = i === 0 && planJson;
             ops.push({ op: 'set', path: teamPath('events/' + eid), data: Object.assign({}, data, {
-              date: addDaysISO(date, 7 * i), cancelled: false, planJson: withPlan ? planJson : '', planBy: withPlan ? myName() : '',
+              date: day, cancelled: false, planJson: withPlan ? planJson : '', planBy: withPlan ? myName() : '',
               rsvp: {}, createdBy: cloud.user.uid, createdAt: now + i
-            }) });
-          }
+            }, seriesId ? { seriesId, seriesInfo } : {}) });
+          });
           db.batch(ops).catch(writeError);
           toast(n > 1 ? n + ' Termine angesetzt' + (planJson ? ' – Plan beim ersten' : '') : 'Training angesetzt');
           go(n > 1 && !buildNew ? '#/team' : '#/termin/' + firstId, true);
-          if (buildNew) openEventBuilder(Object.assign({ id: firstId }, data), { items: [] });
+          if (buildNew) openEventBuilder(Object.assign({ id: firstId }, data, { date: dates[0] }), { items: [] });
         });
       }
     });
