@@ -3791,15 +3791,10 @@
   const isEvCoach = (ev, u) => ev.coaches.some((c) => c.id === (u || cloud.user.uid));
   const coachNamesOf = (ev) => ev.coaches.map((c) => memberName(c.id, c.name)).filter(Boolean);
   const coachList = (ids) => ids.map((u) => { const m = memberById(u); return m ? { id: u, name: m.name } : null; }).filter(Boolean);
-  /** Mitglieder für die Coach-Auswahl: Coaches/Admins zuerst */
+  /** Coach-Auswahl: alle Mitglieder gleichwertig – auch Spieler/innen können ein Training coachen. */
   function coachChips(selected) {
-    const staff = cloud.members.filter((m) => m.role !== 'player').sort(byName);
-    const rest = cloud.members.filter((m) => m.role === 'player').sort(byName);
     const chip = (m) => '<label class="check-chip"><input type="checkbox" name="coach" value="' + esc(m.uid) + '"' + (selected.indexOf(m.uid) >= 0 ? ' checked' : '') + '><span>' + esc(m.name) + '</span></label>';
-    const restOpen = rest.some((m) => selected.indexOf(m.uid) >= 0);
-    return '<div class="chips wrap coach-chips">' + staff.map(chip).join('') + '</div>' +
-      (rest.length ? (staff.length ? '<details class="more-members"' + (restOpen ? ' open' : '') + '><summary>' + icon('plus') + 'Weitere Mitglieder (' + rest.length + ')</summary>' : '<div>') +
-        '<div class="chips wrap coach-chips">' + rest.map(chip).join('') + '</div>' + (staff.length ? '</details>' : '</div>') : '');
+    return '<div class="chips wrap coach-chips">' + cloud.members.slice().sort(byName).map(chip).join('') + '</div>';
   }
 
   const evWhen = (e) => fmtDateLong(e.date) + (e.time ? ' · ' + e.time + '–' + evEnd(e) : '');
@@ -5390,7 +5385,7 @@
           const next = seriesFrom(ev);
           openSheet({
             title: 'Coaches · ' + fmtDateShort(ev.date),
-            body: '<p class="small muted">Wer coacht dieses Training? Mehrere möglich. Eingeteilte Coaches zählen beim Vorschlag nicht als Spieler.</p>' +
+            body: '<p class="small muted">Wer coacht dieses Training? Mehrere möglich – auch Spieler/innen. Wer coacht, zählt beim Vorschlag nicht als Spieler.</p>' +
               coachChips(ev.coaches.map((c) => c.id)) +
               (next.length > 1 ? '<label class="mini-switch co-next"><input type="checkbox" id="co-next">Auch für alle folgenden Termine der Serie (' + next.length + ')</label>' : ''),
             foot: '<button class="btn" type="button" data-sheet-close>Abbrechen</button><button class="btn btn-primary" type="button" data-co-ok>' + icon('check') + 'Speichern</button>',
@@ -5537,7 +5532,7 @@
       cloud.members.map((m) => opt(m.uid, m.name + (m.role !== 'player' ? ' (' + ROLES[m.role] + ')' : ''), d.responsibleId)).join('') + '</select>' +
       '<small>Diese Person sieht den Trainingsvorschlag und legt den Plan fest.</small></label>' +
       '<fieldset class="field"><legend>Coaches beim Training</legend>' + coachChips(d.coaches.map((c) => c.id)) +
-      '<small>Mehrere möglich. Eingeteilte Coaches zählen beim Trainingsvorschlag nicht als Spieler.</small></fieldset>' +
+      '<small>Mehrere möglich – auch Spieler/innen. Wer coacht, zählt beim Trainingsvorschlag nicht als Spieler.</small></fieldset>' +
       '<label class="field"><span>Info fürs Team</span><textarea name="note" rows="3" maxlength="1000" placeholder="z. B. Bitte Helm und Handschuhe mitnehmen">' + esc(d.note) + '</textarea></label>' +
       '<label class="field"><span>Trainingsplan</span><select name="plan">' +
       (ev && ev.plan ? opt('__keep', 'Aktuellen Plan behalten: ' + (ev.plan.title || ev.title), planCur) : '') +

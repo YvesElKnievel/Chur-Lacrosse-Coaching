@@ -1313,9 +1313,4 @@ a.notice > div { flex: 1; min-width: 0; }
 .ev-coaches { flex-wrap: wrap; }
 .ev-coaches .link-btn { margin-left: 4px; font-size: 14px; }
 .ev-coaches .muted { font-weight: 600; }
-.more-members { margin-top: 8px; }
-.more-members > summary { display: inline-flex; align-items: center; gap: 6px; padding: 6px 2px; font-size: 14px; font-weight: 700; color: var(--accent); cursor: pointer; list-style: none; }
-.more-members > summary::-webkit-details-marker { display: none; }
-.more-members > summary .ic { width: 16px; height: 16px; }
-.more-members[open] > summary { margin-bottom: 6px; }
 .co-next { margin-top: 16px; }
