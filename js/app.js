@@ -3760,6 +3760,47 @@
   }
   /** Dieser und alle folgenden Termine derselben Serie (sortiert). */
   const seriesFrom = (ev) => (ev.seriesId ? cloud.events.filter((e) => e.seriesId === ev.seriesId && e.date >= ev.date) : [ev]);
+  /** Alle Termine einer Serie – auch ältere, die nicht mehr geladen sind – einmalig abfragen. */
+  function fetchSeries(seriesId) {
+    return new Promise((resolve, reject) => {
+      let un = null;
+      let done = false;
+      let cached = null;
+      const stop = () => setTimeout(() => { if (un) un(); }, 0);
+      const finish = (docs) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        stop();
+        resolve(docs.map(normalizeEvent).filter(Boolean).sort((a, b) => evKey(a).localeCompare(evKey(b))));
+      };
+      const timer = setTimeout(() => {
+        if (cached) { finish(cached); return; }
+        if (done) return;
+        done = true;
+        stop();
+        reject(Object.assign(new Error('timeout'), { code: 'timeout' }));
+      }, 8000);
+      un = cloud.driver.db.watchCol(teamPath('events'), { where: ['seriesId', '==', seriesId] }, (docs, fromCache) => {
+        if (fromCache) { cached = docs; return; }
+        finish(docs);
+      }, (e) => { if (done) return; done = true; clearTimeout(timer); reject(e); });
+    });
+  }
+  /** Coaches eines Termins */
+  const isEvCoach = (ev, u) => ev.coaches.some((c) => c.id === (u || cloud.user.uid));
+  const coachNamesOf = (ev) => ev.coaches.map((c) => memberName(c.id, c.name)).filter(Boolean);
+  const coachList = (ids) => ids.map((u) => { const m = memberById(u); return m ? { id: u, name: m.name } : null; }).filter(Boolean);
+  /** Mitglieder für die Coach-Auswahl: Coaches/Admins zuerst */
+  function coachChips(selected) {
+    const staff = cloud.members.filter((m) => m.role !== 'player').sort(byName);
+    const rest = cloud.members.filter((m) => m.role === 'player').sort(byName);
+    const chip = (m) => '<label class="check-chip"><input type="checkbox" name="coach" value="' + esc(m.uid) + '"' + (selected.indexOf(m.uid) >= 0 ? ' checked' : '') + '><span>' + esc(m.name) + '</span></label>';
+    const restOpen = rest.some((m) => selected.indexOf(m.uid) >= 0);
+    return '<div class="chips wrap coach-chips">' + staff.map(chip).join('') + '</div>' +
+      (rest.length ? (staff.length ? '<details class="more-members"' + (restOpen ? ' open' : '') + '><summary>' + icon('plus') + 'Weitere Mitglieder (' + rest.length + ')</summary>' : '<div>') +
+        '<div class="chips wrap coach-chips">' + rest.map(chip).join('') + '</div>' + (staff.length ? '</details>' : '</div>') : '');
+  }
 
   const evWhen = (e) => fmtDateLong(e.date) + (e.time ? ' · ' + e.time + '–' + evEnd(e) : '');
   const getEvent = (id) => cloud.events.find((e) => e.id === id) || null;
@@ -3887,6 +3928,7 @@
       plan,
       planBy: str(d.planBy, 60),
       rsvp,
+      coaches: (Array.isArray(d.coaches) ? d.coaches : []).filter((c) => c && isId(c.id)).slice(0, 12).map((c) => ({ id: c.id, name: str(c.name, 60) })),
       seriesId: isId(d.seriesId) ? d.seriesId : '',
       seriesInfo: str(d.seriesInfo, 120),
       createdAt: Number(d.createdAt) || 0
@@ -4512,14 +4554,16 @@
   /** Trainingsvorschlag für einen Termin – für alle im Team gleich (gleicher Zufallswert). */
   function eventSuggestion(ev) {
     const ro = rosterOf(ev);
-    const f = suggestFocus(ro.yes);
-    const goalies = ro.yes.filter((x) => x.positions.indexOf('goalie') >= 0).length;
+    const coachSet = new Set(ev.coaches.map((c) => c.id));
+    const players = ro.yes.filter((x) => !coachSet.has(x.uid));
+    const f = suggestFocus(players);
+    const goalies = players.filter((x) => x.positions.indexOf('goalie') >= 0).length;
     const pool = DEFAULT_DRILLS.concat(teamData.drills.filter((d) => !DEFAULT_IDS.has(d.id)));
     const res = GEN.generate(pool, {
       focus: f.focus,
       duration: ev.duration,
-      players: ro.yes.length ? Math.max(2, ro.yes.length) : 14,
-      goalie: ro.yes.length ? goalies > 0 : true,
+      players: players.length ? Math.max(2, players.length) : 14,
+      goalie: players.length ? goalies > 0 : true,
       level: 'alle',
       conditioning: true,
       breaks: true,
@@ -4530,7 +4574,7 @@
     });
     const r = normalizeGenResult(res);
     r.title = ev.title;
-    return { info: f, roster: ro, result: r, goalies };
+    return { info: f, roster: ro, players, result: r, goalies };
   }
 
   function makeEventPlan(title, focus, targetDuration, items, notes) {
@@ -5137,6 +5181,7 @@
       '<div class="meta">' + (ev.cancelled ? '<span class="badge badge-danger">Abgesagt</span>'
         : '<span class="att-mini"><b>' + ro.yes.length + '</b> dabei · ' + ro.no.length + ' nicht · ' + ro.open.length + ' offen</span>') +
       (mineIsResp ? '<span class="badge badge-custom">' + icon('flag') + 'Du leitest</span>' : resp ? '<span>' + icon('flag') + esc(firstName(resp)) + '</span>' : '') +
+      (!mineIsResp && isEvCoach(ev) ? '<span class="badge badge-custom">' + icon('users') + 'Du coachst</span>' : '') +
       (ev.plan ? '<span>' + icon('clipboard') + 'Plan</span>' : '') + '</div></div>' +
       (ev.cancelled || past ? (mine ? '<span class="rsvp-state rs-' + mine.s + '">' + icon(mine.s === 'yes' ? 'check' : 'x') + '</span>' : '') : rsvpQuick(ev)) +
       '</article>';
@@ -5147,7 +5192,14 @@
     const today = todayISO();
     const until = addDaysISO(today, limitDays || 21);
     const ev = cloud.events.find((e) => !e.cancelled && e.responsibleId === cloud.user.uid && e.date >= today && e.date <= until);
-    if (!ev) return '';
+    if (!ev) {
+      const ce = cloud.events.find((e) => !e.cancelled && isEvCoach(e) && e.date >= today && e.date <= until);
+      if (!ce) return '';
+      const resp = ce.responsibleId ? memberName(ce.responsibleId, ce.responsibleName) : '';
+      return '<a class="notice resp-notice" href="#/termin/' + ce.id + '">' + icon('users') + '<div><b>Du coachst: ' + esc(ce.title) + ', ' + esc(fmtDateShort(ce.date)) + (ce.time ? ' · ' + ce.time : '') + '</b><br>' +
+        (ce.plan ? 'Der Plan steht. Antippen zum Ansehen.' : resp ? esc(firstName(resp)) + ' legt den Plan fest – bis dahin siehst du den Vorschlag der App.' : 'Noch kein fester Plan – antippen für den Vorschlag der App.') +
+        '</div>' + icon('back', 'chev-r') + '</a>';
+    }
     return '<a class="notice resp-notice" href="#/termin/' + ev.id + '">' + icon('flag') + '<div><b>Du bist verantwortlich: ' + esc(ev.title) + ', ' + esc(fmtDateShort(ev.date)) + (ev.time ? ' · ' + ev.time : '') + '</b><br>' +
       (ev.plan ? 'Der Plan steht. Antippen zum Ansehen oder Ändern.' : 'Die App hat einen Vorschlag passend zu den Anmeldungen. Antippen und Plan festlegen.') + '</div>' + icon('back', 'chev-r') + '</a>';
   }
@@ -5178,7 +5230,8 @@
 
   function attRow(x, kind, canEdit) {
     const inner = avatar(x.name) + '<span class="att-name">' + esc(x.name) + (x.uid === cloud.user.uid ? ' <small class="you">(du)</small>' : '') +
-      (x.comment ? '<small>' + esc(x.comment) + '</small>' : '') + '</span><span class="badges">' + ppBadges(x.positions) + '</span>';
+      (x.comment ? '<small>' + esc(x.comment) + '</small>' : '') + '</span><span class="badges">' +
+      (x.lead ? '<span class="badge badge-custom">Leitung</span>' : '') + (x.evCoach ? '<span class="badge badge-custom">Coach</span>' : '') + ppBadges(x.positions) + '</span>';
     return '<li class="att-row att-' + kind + '">' + (canEdit
       ? '<button type="button" class="att-btn" data-action="rsvp-other" data-uid="' + esc(x.uid) + '" aria-label="Antwort von ' + esc(x.name) + ' ändern">' + inner + '</button>'
       : '<div class="att-static">' + inner + '</div>') + '</li>';
@@ -5192,6 +5245,7 @@
   function eventText(ev) {
     const out = ['🥍 ' + cloud.team.name + ' – ' + ev.title + (ev.cancelled ? ' (ABGESAGT)' : ''), evWhen(ev)];
     if (ev.place) out.push('📍 ' + ev.place);
+    if (ev.coaches.length) out.push('Coaches: ' + coachNamesOf(ev).join(', '));
     const resp = ev.responsibleId ? memberName(ev.responsibleId, ev.responsibleName) : '';
     if (resp) out.push('Verantwortlich: ' + resp);
     if (ev.note) out.push('', ev.note);
@@ -5210,6 +5264,7 @@
     const me = cloud.user.uid;
     const mine = ev.rsvp[me];
     const ro = rosterOf(ev);
+    [ro.yes, ro.no, ro.open].forEach((l) => l.forEach((x) => { x.evCoach = isEvCoach(ev, x.uid); x.lead = x.uid === ev.responsibleId; }));
     const isResp = ev.responsibleId === me;
     const coach = isCoachRole();
     const canPlan = isResp || coach;
@@ -5221,6 +5276,10 @@
       '<h1>' + esc(ev.title) + '</h1><p class="lead">' + esc(evWhen(ev)) + '</p>' +
       (ev.place ? '<p class="ev-place">' + icon('pin') + esc(ev.place) + '</p>' : '') +
       (ev.seriesInfo ? '<p class="ev-series">' + icon('refresh') + esc(ev.seriesInfo) + '</p>' : '') +
+      (ev.coaches.length || coach
+        ? '<p class="ev-series ev-coaches">' + icon('users') + (ev.coaches.length ? '<span>' + (ev.coaches.length > 1 ? 'Coaches: ' : 'Coach: ') + esc(coachNamesOf(ev).join(', ')) + '</span>' : '<span class="muted">Noch kein Coach eingeteilt</span>') +
+          (coach ? '<button class="link-btn" type="button" data-action="ev-coaches">' + (ev.coaches.length ? 'Ändern' : 'Coach hinzufügen') + '</button>' : '') + '</p>'
+        : '') +
       '<div class="facts">' + fact('users', String(ro.yes.length), 'Dabei') + fact('x', String(ro.no.length), 'Nicht dabei') +
       fact('clock', String(ro.open.length), 'Offen') + fact('flag', resp ? firstName(resp) : 'offen', 'Leitung') + '</div></section>';
     if (ev.note) html += sectionCard('Info', 'note', '<p>' + nl2br(ev.note) + '</p>', 'notes');
@@ -5262,7 +5321,7 @@
           '<h2>Fokus ' + esc(FOCUS_INFO[r.focus].label) + '</h2></div>' +
           '<button class="btn btn-sm" type="button" data-action="sug-roll">' + icon('dice') + 'Neu</button></div>' +
           '<p class="small">' + esc(sug.info.reason) + '</p>' +
-          (ro.yes.length ? '<p class="small muted">Zusagen: ' + esc(tallyText(ro.yes)) + '</p>' : '') +
+          (sug.players.length ? '<p class="small muted">Zusagen: ' + esc(tallyText(sug.players)) + (sug.players.length < ro.yes.length ? ' (ohne Coaches)' : '') + '</p>' : '') +
           '<div class="meta"><span>' + icon('clock') + fmtMin(planTotal(r.items)) + '</span><span>' + icon('list') + plural(countDrills(r.items), 'Drill', 'Drills') + '</span></div>' +
           r.warnings.map((w) => '<div class="notice warn">' + icon('warn') + '<div>' + esc(w) + '</div></div>').join('') +
           mixHtml(r.items) +
@@ -5282,7 +5341,7 @@
       if (coach) {
         items.push(menuItem('ev-edit', 'edit', 'Bearbeiten', 'Datum, Zeit, Ort, Verantwortliche/r'));
         items.push(ev.cancelled ? menuItem('ev-uncancel', 'refresh', 'Wieder ansetzen') : menuItem('ev-cancel', 'x', 'Training absagen', 'Bleibt sichtbar, mit Hinweis „Abgesagt“'));
-        items.push(menuItem('ev-delete', 'trash', 'Löschen', '', true));
+        items.push(menuItem('ev-delete', 'trash', 'Löschen', ev.seriesId ? 'Diesen Termin, die folgenden oder die ganze Serie' : '', true));
       }
       openSheet({ title: ev.title + ' · ' + fmtDateShort(ev.date), body: '<div class="menu-list">' + items.join('') + '</div>' });
     }
@@ -5327,6 +5386,25 @@
       on: {
         'ev-menu': openMenu,
         'ev-share': () => shareText(ev.title, eventText(ev)),
+        'ev-coaches': () => {
+          const next = seriesFrom(ev);
+          openSheet({
+            title: 'Coaches · ' + fmtDateShort(ev.date),
+            body: '<p class="small muted">Wer coacht dieses Training? Mehrere möglich. Eingeteilte Coaches zählen beim Vorschlag nicht als Spieler.</p>' +
+              coachChips(ev.coaches.map((c) => c.id)) +
+              (next.length > 1 ? '<label class="mini-switch co-next"><input type="checkbox" id="co-next">Auch für alle folgenden Termine der Serie (' + next.length + ')</label>' : ''),
+            foot: '<button class="btn" type="button" data-sheet-close>Abbrechen</button><button class="btn btn-primary" type="button" data-co-ok>' + icon('check') + 'Speichern</button>',
+            onMount(el) {
+              el.querySelector('[data-co-ok]').addEventListener('click', () => {
+                const coaches = coachList($$('input[name="coach"]', el).filter((x) => x.checked).map((x) => x.value));
+                const all = el.querySelector('#co-next');
+                const list = all && all.checked ? next : [ev];
+                cloud.driver.db.batch(list.map((x) => ({ op: 'update', path: teamPath('events/' + x.id), data: { coaches, updatedAt: Date.now() } }))).catch(writeError);
+                closeSheet(() => toast(list.length > 1 ? 'Coaches für ' + plural(list.length, 'Termin', 'Termine') + ' gespeichert' : 'Coaches gespeichert'));
+              });
+            }
+          });
+        },
         'ev-edit': () => go('#/termin/' + ev.id + '/bearbeiten'),
         'ev-cancel': async () => {
           const ok = await confirmDialog({ title: 'Training absagen?', text: 'Der Termin bleibt sichtbar und ist als „Abgesagt“ markiert. Tipp: Danach über „Termin teilen“ im Team-Chat Bescheid geben.', ok: 'Absagen', danger: true });
@@ -5335,33 +5413,45 @@
         'ev-uncancel': () => cloud.driver.db.update(teamPath('events/' + ev.id), { cancelled: false, updatedAt: Date.now() }).catch(writeError),
         'ev-delete': async () => {
           const next = seriesFrom(ev);
-          const delMany = async (list) => {
+          const delMany = async (list, whole) => {
+            if (!list.length) return;
+            const range = 'vom ' + fmtDateShort(list[0].date) + ' bis ' + fmtDateShort(list[list.length - 1].date);
             const ok = await confirmDialog({
-              title: list.length > 1 ? plural(list.length, 'Termin', 'Termine') + ' löschen?' : 'Termin löschen?',
-              text: list.length > 1
-                ? 'Gelöscht werden alle Termine dieser Serie ab ' + fmtDateShort(ev.date) + ' bis ' + fmtDateShort(list[list.length - 1].date) + ', mit allen An- und Abmeldungen.'
-                : '„' + ev.title + '“ am ' + fmtDateShort(ev.date) + ' wird mit allen An- und Abmeldungen gelöscht.',
+              title: whole ? 'Ganze Serie löschen?' : list.length > 1 ? plural(list.length, 'Termin', 'Termine') + ' löschen?' : 'Termin löschen?',
+              text: whole
+                ? 'Gelöscht wird die ganze Serie' + (ev.seriesInfo ? ' „' + ev.seriesInfo + '“' : '') + ': ' + plural(list.length, 'Termin', 'Termine') + ' ' + range + ', auch vergangene, mit allen An- und Abmeldungen.'
+                : list.length > 1
+                  ? 'Gelöscht werden alle Termine dieser Serie ' + range + ', mit allen An- und Abmeldungen.'
+                  : '„' + ev.title + '“ am ' + fmtDateShort(ev.date) + ' wird mit allen An- und Abmeldungen gelöscht.',
               ok: 'Löschen',
               danger: true
             });
             if (!ok) return;
             cloud.driver.db.batch(list.map((e) => ({ op: 'delete', path: teamPath('events/' + e.id) }))).catch(writeError);
             toast(list.length > 1 ? plural(list.length, 'Termin', 'Termine') + ' gelöscht' : 'Termin gelöscht');
-            goBack('#/team');
+            afterSaveNavigate('#/team');
           };
-          if (next.length < 2) { delMany([ev]); return; }
+          if (!ev.seriesId) { delMany([ev]); return; }
           openSheet({
             title: 'Termin aus einer Serie löschen',
-            body: '<div class="menu-list">' + menuItem('evd-one', 'trash', 'Nur diesen Termin', fmtDateShort(ev.date)) +
-              menuItem('evd-next', 'layers', 'Diesen und alle folgenden', plural(next.length, 'Termin', 'Termine') + ' bis ' + fmtDateShort(next[next.length - 1].date), true) + '</div>',
+            body: (ev.seriesInfo ? '<p class="ev-series">' + icon('refresh') + esc(ev.seriesInfo) + '</p>' : '') + '<div class="menu-list">' +
+              menuItem('evd-one', 'trash', 'Nur diesen Termin', fmtDateShort(ev.date)) +
+              (next.length > 1 ? menuItem('evd-next', 'layers', 'Diesen und alle folgenden', plural(next.length, 'Termin', 'Termine') + ' bis ' + fmtDateShort(next[next.length - 1].date)) : '') +
+              menuItem('evd-all', 'refresh', 'Ganze Serie löschen', 'Alle Termine dieser Serie, auch vergangene', true) + '</div>',
             onMount(el) {
               el.addEventListener('click', (e) => {
                 const b = e.target.closest('[data-action]');
                 if (!b) return;
                 const a = b.getAttribute('data-action');
-                if (a !== 'evd-one' && a !== 'evd-next') return;
+                if (['evd-one', 'evd-next', 'evd-all'].indexOf(a) < 0) return;
                 e.stopPropagation();
-                closeSheet(() => delMany(a === 'evd-one' ? [ev] : next));
+                if (a !== 'evd-all') { closeSheet(() => delMany(a === 'evd-one' ? [ev] : next)); return; }
+                closeSheet(async () => {
+                  let list;
+                  try { list = await fetchSeries(ev.seriesId); } catch (err) { writeError(err); return; }
+                  if (!list.some((x) => x.id === ev.id)) list.push(ev);
+                  delMany(list, true);
+                });
               });
             }
           });
@@ -5428,7 +5518,8 @@
     const last = cloud.events.slice().sort((a, b) => a.createdAt - b.createdAt).pop();
     const d = ev || {
       title: (last && last.title) || 'Training', date: todayISO(), time: (last && last.time) || state.settings.lastStartTime || '19:00',
-      duration: (last && last.duration) || state.settings.defaultDuration || 90, place: (last && last.place) || '', note: '', responsibleId: ''
+      duration: (last && last.duration) || state.settings.defaultDuration || 90, place: (last && last.place) || '', note: '', responsibleId: '',
+      coaches: (last && last.coaches) || []
     };
     const opt = (val, label, cur) => '<option value="' + esc(val) + '"' + (val === cur ? ' selected' : '') + '>' + esc(label) + '</option>';
     const trs = state.trainings.filter((t) => t.items.length).sort((a, b) => b.updatedAt - a.updatedAt);
@@ -5445,6 +5536,8 @@
       '<label class="field"><span>Verantwortlich fürs Training</span><select name="responsible">' + opt('', 'Noch offen', d.responsibleId) +
       cloud.members.map((m) => opt(m.uid, m.name + (m.role !== 'player' ? ' (' + ROLES[m.role] + ')' : ''), d.responsibleId)).join('') + '</select>' +
       '<small>Diese Person sieht den Trainingsvorschlag und legt den Plan fest.</small></label>' +
+      '<fieldset class="field"><legend>Coaches beim Training</legend>' + coachChips(d.coaches.map((c) => c.id)) +
+      '<small>Mehrere möglich. Eingeteilte Coaches zählen beim Trainingsvorschlag nicht als Spieler.</small></fieldset>' +
       '<label class="field"><span>Info fürs Team</span><textarea name="note" rows="3" maxlength="1000" placeholder="z. B. Bitte Helm und Handschuhe mitnehmen">' + esc(d.note) + '</textarea></label>' +
       '<label class="field"><span>Trainingsplan</span><select name="plan">' +
       (ev && ev.plan ? opt('__keep', 'Aktuellen Plan behalten: ' + (ev.plan.title || ev.title), planCur) : '') +
@@ -5550,6 +5643,7 @@
             note: str(fd.get('note'), 1000),
             responsibleId: memberById(respId) ? respId : '',
             responsibleName: memberById(respId) ? memberById(respId).name : '',
+            coaches: coachList(fd.getAll('coach').map(String)),
             updatedAt: Date.now()
           };
           // Trainingsplan: null = nicht ändern, '' = kein fester Plan, sonst JSON
