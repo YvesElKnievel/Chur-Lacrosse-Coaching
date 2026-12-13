@@ -1,0 +1,96 @@
+rules_version = '2';
+
+// Sicherheitsregeln für den Chur Lacrosse Trainer.
+// In der Firebase-Konsole unter Firestore Database → Regeln einfügen und „Veröffentlichen“.
+//
+// Wer darf was?
+//  - Privater Bereich (users/{uid}): nur die Person selbst.
+//  - Team (teams/{teamId}): nur Mitglieder. Beitreten nur mit gültigem Einladungscode.
+//  - Termine: Coaches/Admins planen; die verantwortliche Person setzt den Trainingsplan;
+//    jedes Mitglied meldet nur sich selbst an oder ab.
+//  - Geteilte Drills/Spielzüge: alle Mitglieder lesen; ändern/löschen nur wer geteilt hat oder Coaches.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isUser(uid) { return signedIn() && request.auth.uid == uid; }
+    function memberPath(t) { return /databases/$(database)/documents/teams/$(t)/members/$(request.auth.uid); }
+    function isMember(t) { return signedIn() && exists(memberPath(t)); }
+    function myRole(t) { return get(memberPath(t)).data.role; }
+    function isCoach(t) { return isMember(t) && myRole(t) in ['admin', 'coach']; }
+    function isAdmin(t) { return isMember(t) && myRole(t) == 'admin'; }
+    function onlyChanged(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
+    function validContent() {
+      return request.resource.data.data is string && request.resource.data.data.size() < 400000;
+    }
+
+    // ---------- Privater Bereich ----------
+    match /users/{uid} {
+      allow read, write: if isUser(uid);
+      match /{coll}/{id} {
+        allow read, write: if isUser(uid) && coll in ['drills', 'plays', 'trainings'];
+      }
+    }
+
+    // ---------- Einladungscodes (nur gezielt abrufbar, nicht auflistbar) ----------
+    match /invites/{code} {
+      allow get: if signedIn();
+      allow create: if signedIn()
+        && getAfter(/databases/$(database)/documents/teams/$(request.resource.data.teamId)/members/$(request.auth.uid)).data.role in ['admin', 'coach'];
+      allow delete: if isCoach(resource.data.teamId);
+    }
+
+    // ---------- Team ----------
+    match /teams/{t} {
+      allow read: if isMember(t);
+      allow create: if signedIn() && request.resource.data.createdBy == request.auth.uid;
+      allow update: if isCoach(t) && onlyChanged(['name', 'inviteCode', 'place']);
+
+      match /members/{uid} {
+        allow read: if isMember(t) || isUser(uid);
+        // Admin: nur beim Erstellen des Teams. Spieler: nur mit gültigem Einladungscode.
+        allow create: if isUser(uid) && (
+          (request.resource.data.role == 'admin'
+            && !exists(/databases/$(database)/documents/teams/$(t))
+            && getAfter(/databases/$(database)/documents/teams/$(t)).data.createdBy == uid)
+          || (request.resource.data.role == 'player'
+            && get(/databases/$(database)/documents/invites/$(request.resource.data.invite)).data.teamId == t)
+        );
+        // Eigenes Profil ändern (aber nicht die eigene Rolle) – oder Admin
+        allow update: if (isUser(uid) && isMember(t) && request.resource.data.role == resource.data.role) || isAdmin(t);
+        allow delete: if (isUser(uid) && isMember(t)) || isAdmin(t);
+      }
+
+      match /drills/{id} {
+        allow read: if isMember(t);
+        allow create: if isMember(t) && request.resource.data.authorId == request.auth.uid && validContent();
+        allow update: if isMember(t) && validContent()
+          && request.resource.data.authorId == resource.data.authorId
+          && (resource.data.authorId == request.auth.uid || isCoach(t));
+        allow delete: if isMember(t) && (resource.data.authorId == request.auth.uid || isCoach(t));
+      }
+
+      match /plays/{id} {
+        allow read: if isMember(t);
+        allow create: if isMember(t) && request.resource.data.authorId == request.auth.uid && validContent();
+        allow update: if isMember(t) && validContent()
+          && request.resource.data.authorId == resource.data.authorId
+          && (resource.data.authorId == request.auth.uid || isCoach(t));
+        allow delete: if isMember(t) && (resource.data.authorId == request.auth.uid || isCoach(t));
+      }
+
+      match /events/{id} {
+        allow read: if isMember(t);
+        allow create: if isCoach(t) && request.resource.data.rsvp is map;
+        allow delete: if isCoach(t);
+        allow update: if isCoach(t)
+          // Verantwortliche Person: nur den Trainingsplan
+          || (isMember(t) && resource.data.responsibleId == request.auth.uid
+              && onlyChanged(['planJson', 'planBy', 'updatedAt']))
+          // Alle Mitglieder: nur die eigene An-/Abmeldung
+          || (isMember(t) && onlyChanged(['rsvp'])
+              && request.resource.data.rsvp.diff(resource.data.rsvp).affectedKeys().hasOnly([request.auth.uid]));
+      }
+    }
+  }
+}

@@ -1,13 +1,14 @@
 # Chur Lacrosse – Trainingsplaner
 
-Eine Web-App für Lacrosse-Coaches und Spieler mit zwei Rubriken:
+Eine Web-App für Lacrosse-Coaches und Spieler mit drei Rubriken:
 
 - **Training:** Drills nachschlagen, Trainings per Zufall oder Baustein für Baustein planen und das Training mit Timer auf dem Platz durchführen.
 - **Playbook:** Taktik für Attack und Defense Schritt für Schritt auf dem Spielfeld anschauen, mit Erklärungen, Videos und einem Whiteboard zum Zeichnen.
+- **Team:** Mit eigenem Profil Trainings-Termine sehen, sich **an- und abmelden**, Drills und Spielzüge mit dem Team teilen. Die App schlägt passend zu den Anmeldungen ein Training vor.
 
 Oben in der Kopfzeile wechselt man zwischen den Rubriken.
 
-Die App läuft im Browser auf **iPhone, Android, Tablet und Computer**. Man kann sie wie eine normale App auf den Home-Bildschirm legen, und nach dem ersten Öffnen funktioniert sie auch **offline**. Es gibt keinen Server, kein Login und keine Kosten: GitHub Pages hostet sie gratis.
+Die App läuft im Browser auf **iPhone, Android, Tablet und Computer**. Man kann sie wie eine normale App auf den Home-Bildschirm legen, und nach dem ersten Öffnen funktioniert sie auch **offline**. GitHub Pages hostet sie gratis. Training und Playbook funktionieren ganz ohne Login. Für die Team-Rubrik braucht es einmalig ein kostenloses Firebase-Projekt (Anleitung unten).
 
 ---
 
@@ -24,6 +25,13 @@ Die App läuft im Browser auf **iPhone, Android, Tablet und Computer**. Man kann
 | **Playbook** | 24 Spielzüge für **Attack** (2-3-1, 1-4-1, 2-2-2, Invert, Pick & Roll, Give & Go, Backdoor, gegen die Zone, Fast Break, Face-off, Überzahl, Ride …) und **Defense** (Grundstellung, Adjacent- und Crease-Slide, Zone 3-3, Doppeln, Picks, Fast Break, Unterzahl, Clear …). Jeder Spielzug läuft auf dem Spielfeld **Schritt für Schritt** ab, mit Erklärung pro Schritt, Schlüsselpunkten, typischen Fehlern und Video. Vollbild zum Zeigen auf dem Tablet. |
 | **Whiteboard** | Digitale Taktiktafel, mit dem Finger steuerbar: Spieler, Gegner, Goalie, Ball, Hütchen, Laufwege, Pässe, Dodges, Blocks, Stift, Text und Zonen. Elemente ziehen, mit zwei Fingern zoomen. **Ebenen** sind die Schritte eines Spielzugs und erscheinen beim Präsentieren nacheinander. Das **Gegnertor** ist immer oben (rot) und **unser Tor** unten (blau), damit die Spieler sofort sehen, wohin es geht. |
 | **Eigene Spielzüge** | Auf dem Whiteboard zeichnen und mit Namen, Erklärung pro Schritt und Video ins Playbook speichern. Teilen per **Link** (öffnet sich direkt in der App), als Text oder als Datei. |
+| **Profil & Login** | Mit E-Mail und Passwort ein Profil erstellen, mit Name und Position(en). Eigene Drills, Spielzüge, Trainings und Favoriten liegen dann im **privaten Bereich** des Profils und sind auf allen Geräten gleich. Das Konto lässt sich im Profil jederzeit löschen. |
+| **Team & Einladungen** | Ein Coach erstellt das Team und lädt per **Link oder Code** ein. Rollen: **Admin** (verwaltet Mitglieder), **Coach** (setzt Termine an), **Spieler/in**. Man kann in mehreren Teams sein. |
+| **Termine & An-/Abmeldung** | Coaches setzen Trainings an, auch wöchentlich wiederholt. Alle sagen mit einem Tipp **zu oder ab**, optional mit Grund – ähnlich wie bei Spielerplus. Die Übersicht zeigt, wer dabei ist, sortiert nach Position. Coaches können Antworten für andere eintragen und Termine absagen. |
+| **Trainingsvorschlag** | Für jeden Termin erstellt die App einen **Vorschlag passend zu den Anmeldungen**: sind fast nur Angreifer dabei, liegt der Fokus auf Attack-Drills, bei Verteidigern auf Defense, bei vielen Goalies auf Goalie-Training. Alle Angemeldeten sehen den Vorschlag. |
+| **Verantwortliche Person** | Pro Termin lässt sich festlegen, wer das Training leitet. Diese Person bekommt einen Hinweis, kann den Vorschlag übernehmen, neu würfeln, im Baustein-Modus anpassen oder ein gespeichertes Training wählen. Danach sehen alle den festgelegten Plan. |
+| **Geteilt** | Eigene Drills und Spielzüge mit einem Tipp **mit dem Team teilen** oder wieder privat machen. Geteilte Inhalte erscheinen bei allen in der Drill-Datenbank und im Playbook. |
+| **Favoriten** | Drills **und Spielzüge** merken. Alle Favoriten gesammelt unter Profil → Favoriten, im Profil gespeichert. |
 | **Einstellungen** | Teamname, Teamfarbe, Hell- oder Dunkel-Modus, Standard-Dauer sowie Backup exportieren und importieren. |
 
 ---
@@ -68,6 +76,39 @@ Dateien direkt auf GitHub ändern: Datei anklicken, auf das Stift-Symbol tippen 
 
 ---
 
+## Team-Funktionen einrichten (Firebase)
+
+Login, Profile und Termine brauchen eine Datenbank. Dafür nutzt die App **Google Firebase**. Für ein Vereinsteam ist der Gratis-Tarif («Spark») mehr als genug, eine Kreditkarte ist nicht nötig. Die Einrichtung dauert etwa 10 Minuten und ist nur einmal nötig.
+
+1. **Projekt erstellen:** [console.firebase.google.com](https://console.firebase.google.com) öffnen, mit einem Google-Konto anmelden und ein neues Projekt erstellen, z. B. `chur-lacrosse`. Google Analytics braucht es nicht.
+2. **Login aktivieren:** Im Menü **Build → Authentication** öffnen und starten. Unter **Anmeldemethode** den Anbieter **«E-Mail/Passwort»** aktivieren (nur den ersten Schalter) und speichern.
+3. **Website erlauben:** In **Authentication → Einstellungen → Autorisierte Domains** die Domain der App hinzufügen, z. B. `yveselknievel.github.io`.
+4. **Datenbank erstellen:** **Build → Firestore Database → Datenbank erstellen**. Als Standort einen in Europa wählen, z. B. `europe-west6` (Zürich). **Im Produktionsmodus starten** wählen.
+5. **Regeln eintragen:** In Firestore den Tab **«Regeln»** öffnen, alles löschen, den Inhalt der Datei [`firestore.rules`](firestore.rules) einfügen und **«Veröffentlichen»** klicken. Die Regeln sorgen dafür, dass jede Person nur ihre eigenen privaten Daten sieht und nur Mitglieder ein Team sehen.
+6. **Web-App registrieren:** Oben links beim Zahnrad die **Projekteinstellungen** öffnen. Unter «Meine Apps» auf das Web-Symbol **`</>`** klicken, einen Namen eingeben und registrieren. Firebase Hosting braucht es nicht.
+7. **Konfiguration eintragen:** Firebase zeigt jetzt einen Block `const firebaseConfig = { apiKey: …, authDomain: …, projectId: …, … }`. Diese Werte in [`js/firebase-config.js`](js/firebase-config.js) bei `window.CL_FIREBASE_CONFIG = { … };` eintragen (statt `null`) und speichern.
+8. *Optional:* In **Authentication → Vorlagen** die Sprache auf Deutsch stellen. Dann kommt die Mail «Passwort vergessen» auf Deutsch.
+
+Nach dem Hochladen erscheint in der App unter **Team** bzw. **Profil** die Anmeldung.
+
+> **Ist das sicher?** Die Werte in `firebase-config.js` sind keine Passwörter. Sie sagen der App nur, welches Firebase-Projekt sie benutzt, und dürfen öffentlich sein. Geschützt werden die Daten durch die Regeln aus Schritt 5. GitHub meldet den `apiKey` eventuell als «Secret» – diese Meldung kann man schliessen. Wer will, schränkt den Schlüssel in der Google Cloud Console unter «APIs & Dienste → Anmeldedaten» auf die Website der App ein.
+
+### So startet das Team
+
+1. Der Coach erstellt unter **Profil** ein Profil und tippt auf **«Team erstellen»**. Er ist dann Admin.
+2. **Einladen** → den Link (oder den 8-stelligen Code) in den Team-Chat schicken.
+3. Spielerinnen und Spieler öffnen den Link, erstellen ein Profil mit ihrer Position und treten mit einem Tipp bei.
+4. Unter **Team → Termine** setzt der Coach Trainings an (**+**), wählt die verantwortliche Person und auf Wunsch eine wöchentliche Wiederholung.
+5. Alle melden sich an oder ab. Die verantwortliche Person sieht den Vorschlag der App und legt den Plan fest.
+
+Unter **Team → Mitglieder** macht der Admin weitere Personen zu Coaches oder Admins.
+
+### Testmodus ohne Firebase
+
+Zum Ausprobieren auf dem eigenen Computer: in `js/firebase-config.js` `window.CL_FIREBASE_CONFIG = { demo: true };` eintragen und die App lokal starten (siehe «Lokal testen»). Dann laufen Login und Team nur im Browser dieses Geräts, ohne Server. Nicht so hochladen.
+
+---
+
 ## Als App installieren
 
 - **iPhone / iPad:** Den Link in **Safari** öffnen, auf **Teilen** tippen (Quadrat mit Pfeil) und **«Zum Home-Bildschirm»** wählen.
@@ -81,7 +122,10 @@ Nach der Installation startet die App ohne Browser-Leiste und funktioniert offli
 ## Wo werden die Daten gespeichert?
 
 - Die **Standard-Drills** stehen in `js/drills.js` und sind für alle gleich.
-- **Eigene Drills, Spielzüge, Trainings, Favoriten, das Whiteboard und die Einstellungen** bleiben **nur auf dem jeweiligen Gerät** im Speicher des Browsers. Es gibt keinen Server und kein Konto, deshalb verlassen keine Daten das Gerät. Dafür gibt es aber auch **keine automatische Synchronisation** zwischen Geräten oder Coaches.
+- **Ohne Login** bleiben eigene Drills, Spielzüge, Trainings, Favoriten, das Whiteboard und die Einstellungen **nur auf dem jeweiligen Gerät** im Speicher des Browsers.
+- **Mit Login** liegen eigene Drills, Spielzüge, Trainings und Favoriten im **privaten Bereich des Profils** in Firebase und sind auf allen Geräten gleich. Nur die Person selbst kann sie lesen. Was man **mit dem Team teilt**, sehen alle Mitglieder dieses Teams. Ändert man den Drill später, wird die geteilte Version automatisch nachgeführt. Das Team sieht ausserdem Name, Position(en) und An-/Abmeldungen. Whiteboard-Skizzen und Einstellungen bleiben auf dem Gerät.
+- Beim ersten Login werden Inhalte, die schon auf dem Gerät sind, ins Profil übernommen. Beim Abmelden werden die privaten Daten vom Gerät entfernt und sind beim nächsten Login wieder da.
+- Die App funktioniert auch mit Login offline. Änderungen werden übertragen, sobald wieder Internet da ist.
 - **Spielzüge an Spieler schicken:** Im Spielzug **⋯ → «Link teilen»**. Der ganze Spielzug steckt im Link, z. B. für den Team-Chat. Wer ihn öffnet, sieht den Spielzug sofort und kann ihn ins eigene Playbook übernehmen.
 - **Austausch zwischen Coaches:** Ein Training, Drill oder Spielzug wird über **⋯ → «Als Datei teilen»** verschickt. Die Empfängerin oder der Empfänger importiert die Datei unter **Einstellungen → Importieren**. Beim Import wird zusammengeführt, gelöscht wird nichts.
 - **Backup / Gerätewechsel:** **Einstellungen → Backup exportieren**, auf dem neuen Gerät **Importieren**.
@@ -142,9 +186,13 @@ Dann im Browser `http://localhost:8000` öffnen. Ein Doppelklick auf `index.html
 | `js/generator.js` | Logik für die Zufalls-Trainings |
 | `js/plays.js` | Standard-Spielzüge des Playbooks |
 | `js/board.js` | Whiteboard: Spielfeld, Zeichnen, Ebenen, Touch-Steuerung |
-| `js/app.js` | Ansichten, Speicher, Baustein- und Live-Modus, Playbook |
+| `js/app.js` | Ansichten, Speicher, Baustein- und Live-Modus, Playbook, Profil und Team |
+| `js/firebase-config.js` | Verbindung zum eigenen Firebase-Projekt (siehe oben) |
+| `js/cloud.js` | lädt Firebase und verbindet Login und Datenbank |
+| `js/cloud-demo.js` | Testmodus ohne Server (nur zum lokalen Ausprobieren) |
+| `firestore.rules` | Zugriffsregeln für die Datenbank, in der Firebase-Konsole einfügen |
 | `sw.js` | Offline-Funktion und Updates |
 | `manifest.webmanifest`, `icons/` | Installation als App |
 | `.nojekyll` | sorgt dafür, dass GitHub Pages die Dateien unverändert ausliefert |
 
-Die App braucht keine Installation, keinen Build-Schritt und keine Abhängigkeiten: einfach die Dateien hochladen.
+Die App braucht keine Installation und keinen Build-Schritt: einfach die Dateien hochladen. Die Firebase-Bibliothek lädt die App nur, wenn die Team-Funktionen eingerichtet sind.

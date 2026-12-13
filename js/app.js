@@ -2,7 +2,8 @@
  * Chur Lacrosse Trainer – App-Logik
  * ---------------------------------
  * Single-Page-App ohne Build-Schritt: läuft direkt auf GitHub Pages und offline.
- * Alle Daten (eigene Drills, Trainings, Favoriten) bleiben lokal auf dem Gerät (localStorage).
+ * Ohne Login bleiben alle Daten lokal auf dem Gerät (localStorage). Mit Login (Firebase, js/cloud.js)
+ * werden eigene Inhalte im Profil gespeichert und Termine, An-/Abmeldungen und Geteiltes im Team.
  *
  * Aufbau dieser Datei:
  *   1. Hilfsfunktionen, Icons, Konstanten
@@ -10,9 +11,11 @@
  *   3. Router, Kopfzeile, Tab-Leiste, Sheets, Hinweise
  *   4. Gemeinsame Bausteine (Karten, Ablauf, Video, Teilen)
  *   5. Ansichten: Start, Drills, Drill-Detail, Drill-Formular, Zufall, Bausteine,
- *      Trainings, Training-Detail, Live-Modus, Playbook (Spielzüge, Whiteboard), Einstellungen
+ *      Trainings, Training-Detail, Live-Modus, Playbook (Spielzüge, Whiteboard), Einstellungen,
+ *      Login/Profil und Team (Termine, An-/Abmeldung, Trainingsvorschlag, Mitglieder, Geteiltes)
  *
- * Zwei Rubriken: „Training“ (Drills, Zufall, Bausteine, Trainings) und „Playbook“ (Taktik + Whiteboard).
+ * Drei Rubriken: „Training“ (Drills, Zufall, Bausteine, Trainings), „Playbook“ (Taktik + Whiteboard)
+ * und „Team“ (Termine, Geteiltes, Mitglieder, Profil).
  *   6. Start der App (Farben, Service Worker, Installation)
  */
 (function () {
@@ -142,6 +145,9 @@
     redo: '<path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>',
     expand: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
     board: '<rect x="3" y="3.5" width="18" height="13" rx="2"/><path d="M8 21l4-4.5 4 4.5"/><path d="M7 12.5l3-3 2.5 2.5 4.5-4.5"/>',
+    user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+    logout: '<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 17l-5-5 5-5M5 12h11"/>',
+    pin: '<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
     sound: '<path d="M4 9.5v5h3.5L12 18V6L7.5 9.5z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/>'
   };
   const icon = (name, cls) => '<svg class="ic' + (cls ? ' ' + cls : '') + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + (ICONS[name] || '') + '</svg>';
@@ -185,7 +191,16 @@
     { title: 'Freier Block', duration: 10, icon: 'note' }
   ];
   const BRAND_PRESETS = ['#0f3d68', '#b3122e', '#1f6f43', '#1d1d1f', '#5b2a86', '#c25e00', '#0b6e99'];
-  const SETTINGS_ACTION = { href: '#/einstellungen', icon: 'settings', label: 'Einstellungen' };
+  // Rechts oben auf den Hauptseiten: Profil (mit Login, Favoriten und Einstellungen)
+  const SETTINGS_ACTION = { href: '#/profil', icon: 'user', label: 'Profil & Einstellungen', profile: true };
+  // Positionen im Spielerprofil (für den Trainingsvorschlag nach Anmeldungen)
+  const PLAYER_POS = {
+    attack: { label: 'Attack', cls: 'pos-attack' },
+    midfield: { label: 'Midfield', cls: 'pos-alle' },
+    defense: { label: 'Defense', cls: 'pos-defense' },
+    goalie: { label: 'Goalie', cls: 'pos-goalie' }
+  };
+  const ROLES = { admin: 'Admin', coach: 'Coach', player: 'Spieler/in' };
   const SIDES = {
     attack: { label: 'Attack', icon: 'bolt', cls: 'pos-attack' },
     defense: { label: 'Defense', icon: 'shield', cls: 'pos-defense' }
@@ -327,14 +342,18 @@
       board: null,
       hiddenDrills: [],
       favorites: [],
+      favPlays: [],
       trainings: [],
       draft: null,
       genPrefs: { duration: 90, focus: 'balanced', players: 14, goalie: true, level: 'alle', conditioning: true, breaks: true, preferFavorites: true },
       genResult: null,
       live: null,
-      flags: {}
+      flags: {},
+      syncMeta: defaultSyncMeta()
     };
   }
+  /** Stand des letzten Abgleichs mit dem Profil (für Offline-Änderungen und Löschungen). */
+  function defaultSyncMeta() { return { owner: '', fav: '', drills: {}, plays: {}, trainings: {} }; }
 
   function uniqueById(list) {
     const m = new Map();
@@ -359,6 +378,7 @@
     s.board = raw.board && typeof raw.board === 'object' ? BOARD.normalize(raw.board) : null;
     s.hiddenDrills = strArr(raw.hiddenDrills);
     s.favorites = strArr(raw.favorites);
+    s.favPlays = strArr(raw.favPlays);
     s.trainings = uniqueById((Array.isArray(raw.trainings) ? raw.trainings : []).map(normalizeTraining));
     s.draft = normalizeDraft(raw.draft);
     const gp = raw.genPrefs || {};
@@ -375,12 +395,20 @@
     s.genResult = normalizeGenResult(raw.genResult);
     s.live = normalizeLive(raw.live);
     s.flags = raw.flags && typeof raw.flags === 'object' && !Array.isArray(raw.flags) ? raw.flags : {};
+    const sm = raw.syncMeta && typeof raw.syncMeta === 'object' ? raw.syncMeta : {};
+    const metaMap = (o) => {
+      const out = {};
+      if (o && typeof o === 'object') Object.keys(o).forEach((k) => { if (isId(k)) out[k] = Number(o[k]) || 1; });
+      return out;
+    };
+    s.syncMeta = { owner: isId(sm.owner) ? sm.owner : '', fav: typeof sm.fav === 'string' ? sm.fav : '', drills: metaMap(sm.drills), plays: metaMap(sm.plays), trainings: metaMap(sm.trainings) };
     return s;
   }
 
   let state = loadState();
 
-  function save() {
+  /** Nur auf dem Gerät speichern. */
+  function writeLocal() {
     try {
       localStorage.setItem(STORE_KEY, JSON.stringify(state));
       return true;
@@ -388,6 +416,12 @@
       toast('Speichern nicht möglich – ist der Speicher voll oder der private Modus aktiv?');
       return false;
     }
+  }
+  /** Speichern – mit Login werden Änderungen danach automatisch ins Profil geladen. */
+  function save() {
+    const ok = writeLocal();
+    if (ok && cloud.user) schedulePush();
+    return ok;
   }
   const saveSoon = debounce(save, 400);
 
@@ -407,18 +441,43 @@
   let drillMap = new Map();
   let drillList = [];
 
+  /* Login & Team (Details in Abschnitt 5k) */
+  const CLOUD_CFG = window.CL_FIREBASE_CONFIG || null;
+  const cloud = {
+    configured: !!CLOUD_CFG,
+    status: CLOUD_CFG ? 'loading' : 'off', // off | loading | ready | error
+    driver: null,
+    user: null,          // { uid, email }
+    profile: null,       // users/{uid}
+    profileLoaded: false,
+    teamId: '',
+    team: null,          // teams/{teamId}
+    member: null,        // eigene Mitgliedschaft (Rolle, Positionen)
+    members: [],
+    events: [],
+    teamLoaded: false,
+    error: ''
+  };
+  const teamData = { drills: [], plays: [] };   // im Team geteilte Drills und Spielzüge
+  let extraDrills = new Map();                    // in Terminplänen mitgelieferte Drills
+  const myUid = () => (cloud.user ? cloud.user.uid : '');
+
   function rebuildIndex() {
     const map = new Map();
     DEFAULT_DRILLS.forEach((d) => map.set(d.id, Object.assign({}, d, { isDefault: true })));
+    teamData.drills.forEach((d) => { if (!DEFAULT_IDS.has(d.id)) map.set(d.id, Object.assign({}, d, { team: true })); });
     state.customDrills.forEach((d) => {
       if (DEFAULT_IDS.has(d.id)) map.set(d.id, Object.assign({}, d, { isDefault: true, modified: true }));
-      else map.set(d.id, Object.assign({}, d, { custom: true }));
+      else {
+        const t = map.get(d.id);
+        map.set(d.id, Object.assign({}, d, { custom: true, shared: !!(t && t.team && t.authorId === myUid()) }));
+      }
     });
     drillMap = map;
     drillList = Array.from(map.values());
   }
 
-  const getDrill = (id) => drillMap.get(id) || null;
+  const getDrill = (id) => drillMap.get(id) || extraDrills.get(id) || null;
   const allDrills = () => drillList;
   const isHidden = (id) => state.hiddenDrills.indexOf(id) >= 0;
   const isFav = (id) => state.favorites.indexOf(id) >= 0;
@@ -434,11 +493,17 @@
   function rebuildPlays() {
     const map = new Map();
     DEFAULT_PLAYS.forEach((p) => map.set(p.id, Object.assign({}, p, { isDefault: true })));
-    state.customPlays.forEach((p) => { if (!DEFAULT_PLAY_IDS.has(p.id)) map.set(p.id, Object.assign({}, p, { custom: true })); });
+    teamData.plays.forEach((p) => { if (!DEFAULT_PLAY_IDS.has(p.id)) map.set(p.id, Object.assign({}, p, { team: true })); });
+    state.customPlays.forEach((p) => {
+      if (DEFAULT_PLAY_IDS.has(p.id)) return;
+      const t = map.get(p.id);
+      map.set(p.id, Object.assign({}, p, { custom: true, shared: !!(t && t.team && t.authorId === myUid()) }));
+    });
     playMap = map;
     playList = Array.from(map.values());
   }
   const getPlay = (id) => playMap.get(id) || null;
+  const isFavPlay = (id) => state.favPlays.indexOf(id) >= 0;
 
   /** Eine Position → diese; mehrere Positionen oder „Team“ → Team-Bereich */
   function sectionOf(d) {
@@ -473,14 +538,23 @@
     { re: /^\/trainings$/, view: () => viewTrainings(), tab: 'trainings' },
     { re: /^\/trainings\/([\w-]+)$/, view: (m) => viewTrainingDetail(m[1]), tab: 'trainings' },
     { re: /^\/live\/([\w-]+)$/, view: (m) => viewLive(m[1]), tab: 'trainings' },
-    { re: /^\/playbook$/, view: () => viewPlaybook('all'), tab: 'pb-all' },
-    { re: /^\/playbook\/(attack|defense)$/, view: (m) => viewPlaybook(m[1]), tab: 'pb-all' },
+    { re: /^\/playbook$/, view: (m, q) => viewPlaybook('all', q), tab: 'pb-all' },
+    { re: /^\/playbook\/(attack|defense)$/, view: (m, q) => viewPlaybook(m[1], q), tab: 'pb-all' },
     { re: /^\/spielzug\/neu$/, view: (m, q) => viewPlayForm(null, q), tab: 'pb-all' },
     { re: /^\/spielzug\/([\w-]+)\/bearbeiten$/, view: (m) => viewPlayForm(m[1]), tab: 'pb-all' },
     { re: /^\/spielzug\/([\w-]+)$/, view: (m) => viewPlayDetail(m[1]), tab: 'pb-all' },
     { re: /^\/geteilt$/, view: (m, q) => viewSharedPlay(q), tab: 'pb-all' },
     { re: /^\/whiteboard$/, view: () => viewWhiteboard(), tab: 'pb-board' },
-    { re: /^\/einstellungen$/, view: () => viewSettings(), tab: '' }
+    { re: /^\/einstellungen$/, view: () => viewSettings(), tab: '' },
+    { re: /^\/team$/, view: () => viewEvents(), tab: 'tm-events' },
+    { re: /^\/team\/inhalte$/, view: () => viewTeamContent(), tab: 'tm-content' },
+    { re: /^\/team\/mitglieder$/, view: () => viewMembers(), tab: 'tm-members' },
+    { re: /^\/termin\/neu$/, view: () => viewEventForm(null), tab: 'tm-events' },
+    { re: /^\/termin\/([\w-]+)\/bearbeiten$/, view: (m) => viewEventForm(m[1]), tab: 'tm-events' },
+    { re: /^\/termin\/([\w-]+)$/, view: (m) => viewEventDetail(m[1]), tab: 'tm-events' },
+    { re: /^\/profil$/, view: () => viewProfile(), tab: 'tm-profile' },
+    { re: /^\/favoriten$/, view: () => viewFavorites(), tab: 'tm-profile' },
+    { re: /^\/beitreten$/, view: (m, q) => viewJoin(q), tab: 'tm-profile' }
   ];
   /* Zwei Rubriken mit je eigener Tab-Leiste */
   const SECTIONS = [
@@ -496,11 +570,17 @@
       { id: 'pb-attack', href: '#/playbook/attack', icon: 'bolt', label: 'Attack' },
       { id: 'pb-defense', href: '#/playbook/defense', icon: 'shield', label: 'Defense' },
       { id: 'pb-board', href: '#/whiteboard', icon: 'board', label: 'Whiteboard' }
+    ] },
+    { id: 'team', label: 'Team', icon: 'users', href: '#/team', tabs: [
+      { id: 'tm-events', href: '#/team', icon: 'calendar', label: 'Termine' },
+      { id: 'tm-content', href: '#/team/inhalte', icon: 'share', label: 'Geteilt' },
+      { id: 'tm-members', href: '#/team/mitglieder', icon: 'users', label: 'Mitglieder' },
+      { id: 'tm-profile', href: '#/profil', icon: 'user', label: 'Profil' }
     ] }
   ];
-  const sectionOfTab = (tab) => (!tab ? null : String(tab).indexOf('pb-') === 0 ? 'playbook' : 'training');
+  const sectionOfTab = (tab) => (!tab ? null : String(tab).indexOf('pb-') === 0 ? 'playbook' : String(tab).indexOf('tm-') === 0 ? 'team' : 'training');
   let curSection = 'training';
-  const lastTop = { training: '#/', playbook: '#/playbook' };
+  const lastTop = { training: '#/', playbook: '#/playbook', team: '#/team' };
 
   let currentView = null;
   let firstRender = true;
@@ -617,6 +697,9 @@
         }).join('') + '</nav></div>';
     const actions = (view.actions || []).map((a) => {
       const attrs = ' aria-label="' + esc(a.label) + '" title="' + esc(a.label) + '"';
+      if (a.profile && cloud.user && cloud.profile) {
+        return '<a class="icon-btn avatar-btn" href="' + esc(a.href) + '"' + attrs + '>' + avatar(cloud.profile.name, 'avatar-sm') + '</a>';
+      }
       if (a.href) return '<a class="icon-btn" href="' + esc(a.href) + '"' + attrs + '>' + icon(a.icon) + '</a>';
       const data = a.id ? ' data-id="' + esc(a.id) + '"' : '';
       return '<button class="icon-btn" type="button" data-action="' + esc(a.action) + '"' + data + attrs + '>' + icon(a.icon) + '</button>';
@@ -702,7 +785,7 @@
     const el = entry.el;
     el.classList.remove('is-open');
     setTimeout(() => el.remove(), 220);
-    if (!sheets.length) document.body.classList.remove('has-sheet');
+    if (!sheets.length) { document.body.classList.remove('has-sheet'); flushCloudRefresh(); }
     if (entry.prevFocus && entry.prevFocus.focus && document.contains(entry.prevFocus)) {
       try { entry.prevFocus.focus({ preventScroll: true }); } catch (e) { /* egal */ }
     }
@@ -777,6 +860,8 @@
   const ACTIONS = {
     'nav-back': (el) => goBack(el.getAttribute('data-fallback') || '#/'),
     'toggle-fav': (el) => toggleFav(el.getAttribute('data-id')),
+    'toggle-favplay': (el) => toggleFavPlay(el.getAttribute('data-id')),
+    'rsvp': (el) => setRsvp(el.getAttribute('data-id'), el.getAttribute('data-s')),
     'add-to-draft': (el) => addDrillToDraft(el.getAttribute('data-id')),
     'start-live': (el) => startLive(el.getAttribute('data-id')),
     'play-video': (el) => playVideo(el),
@@ -820,7 +905,9 @@
   const posBadge = (p) => '<span class="badge pos-' + p + '">' + esc(POSITIONS[p].label) + '</span>';
   const posBadges = (d) => d.positions.map(posBadge).join('');
   const catBadge = (d) => '<span class="badge badge-soft">' + esc(CATEGORIES[d.category]) + '</span>';
-  const originBadge = (d) => (d.custom ? '<span class="badge badge-custom">Eigener Drill</span>'
+  const originBadge = (d) => (d.team ? '<span class="badge badge-team">' + icon('users') + esc(firstName(d.authorName) || 'Team') + '</span>'
+    : d.custom ? '<span class="badge badge-custom">' + (d.shared ? 'Eigener Drill · geteilt' : 'Eigener Drill') + '</span>'
+    : d.embedded ? '<span class="badge badge-soft">Aus Terminplan</span>'
     : d.modified ? '<span class="badge badge-custom">Angepasst</span>' : '');
   function focusBadge(f) {
     const fi = FOCUS_INFO[f];
@@ -844,6 +931,21 @@
       '<div class="badges">' + posBadges(d) + catBadge(d) + originBadge(d) + '</div>' +
       '<h3><a href="#/drills/' + d.id + '">' + esc(d.name) + '</a></h3>' +
       (d.summary ? '<p>' + esc(d.summary) + '</p>' : '') + drillMeta(d) + '</div>' + favButton(d.id) + '</article>';
+  }
+
+  function toggleFavPlay(id) {
+    if (!getPlay(id)) return;
+    const i = state.favPlays.indexOf(id);
+    if (i >= 0) state.favPlays.splice(i, 1); else state.favPlays.push(id);
+    const on = i < 0;
+    save();
+    $$('[data-action="toggle-favplay"][data-id="' + cssEsc(id) + '"]').forEach((b) => {
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-pressed', String(on));
+      const label = b.querySelector('span');
+      if (label) label.textContent = on ? 'Gemerkt' : 'Merken';
+    });
+    if (on) toast('Gemerkt – du findest ihn unter Profil → Favoriten.');
   }
 
   function toggleFav(id) {
@@ -1200,10 +1302,15 @@
     const draftN = state.draft ? state.draft.items.length : 0;
     const counts = '<span class="pos-counts">' + POS_ORDER.map((p) => '<span class="badge pos-' + p + '">' + POSITIONS[p].label + ' ' + c[p] + '</span>').join('') + '</span>';
     let html = '<section class="hero">' + FIELD + '<div class="hero-logo">' + logo() + '</div><div class="hero-text">' +
-      '<div class="hero-kicker">' + esc(greeting()) + ', Coach</div><h2>Was trainieren wir heute?</h2></div></section>';
+      '<div class="hero-kicker">' + esc(greeting()) + ', ' + esc(cloud.profile ? firstName(cloud.profile.name) || 'Coach' : 'Coach') + '</div><h2>Was trainieren wir heute?</h2></div></section>';
     if (live) {
       html += '<div class="notice">' + icon('play') + '<div><b>Training läuft: ' + esc(live.title) + '</b><br>' +
         '<a href="#/live/' + live.id + '">Zum Live-Modus</a></div></div>';
+    }
+    if (inTeam()) {
+      html += myResponsibilityNotice(21);
+      const nextEv = cloud.events.find((e) => e.date >= todayISO() && !e.cancelled);
+      if (nextEv) html += '<div class="section-title"><span>Nächster Termin · ' + esc(cloud.team.name) + '</span><a class="small" href="#/team">Alle</a></div><div class="t-list">' + eventCard(nextEv, true) + '</div>';
     }
     if (next) {
       html += '<div class="section-title"><span>Nächstes Training</span></div><div class="t-list">' + trainingCard(next, true) + '</div>';
@@ -1218,13 +1325,14 @@
       plural(playList.length, 'Spielzug', 'Spielzüge') + ' für Attack & Defense · Whiteboard</small></span>' + icon('back', 'chev-r') + '</a>' +
       '<div class="quick-actions"><a class="btn btn-ghost" href="#/drills/neu">' + icon('plus') + 'Eigenen Drill erfassen</a></div>' +
       installHint();
-    return { title: state.settings.teamName, subtitle: 'Trainingsplaner', docTitle: 'Start', actions: [SETTINGS_ACTION], html };
+    return { title: state.settings.teamName, subtitle: 'Trainingsplaner', docTitle: 'Start', actions: [SETTINGS_ACTION], html, cloudRefresh: true };
   }
 
   /* =====================================================================
      5b. Drill-Datenbank
      ===================================================================== */
-  const drillFilter = { q: '', pos: 'all', cat: '', level: '', fav: false };
+  const drillFilter = { q: '', pos: 'all', cat: '', level: '', fav: false, src: '' };
+  const DRILL_SRC = { std: 'Standard-Drills', team: 'Vom Team geteilt', mine: 'Meine Drills' };
 
   function filterDrills(list, f) {
     const q = norm(f.q).trim();
@@ -1234,6 +1342,9 @@
       if (f.cat && d.category !== f.cat) return false;
       if (f.level && d.level !== 'alle' && d.level !== f.level) return false;
       if (f.fav && !isFav(d.id)) return false;
+      if (f.src === 'std' && !d.isDefault) return false;
+      if (f.src === 'team' && !d.team && !d.shared) return false;
+      if (f.src === 'mine' && !d.custom && !d.modified) return false;
       if (!words.length) return true;
       const hay = norm([d.name, d.summary, d.equipment.join(' '), CATEGORIES[d.category], d.positions.map((p) => POSITIONS[p].label).join(' '), d.steps.join(' ')].join(' '));
       return words.every((w) => hay.indexOf(w) >= 0);
@@ -1249,6 +1360,8 @@
   function viewDrills(query) {
     const f = drillFilter;
     if (query.pos && (query.pos === 'all' || POSITIONS[query.pos])) f.pos = query.pos;
+    if (query.src != null && (query.src === '' || DRILL_SRC[query.src])) f.src = query.src;
+    if (f.src === 'team' && !inTeam()) f.src = '';
     const vis = visibleDrills();
     const html = '<div class="toolbar">' +
       '<label class="search">' + icon('search') + '<input type="search" id="drill-q" placeholder="Drill suchen …" autocomplete="off" enterkeyhint="search" aria-label="Drills durchsuchen" value="' + esc(f.q) + '"></label>' +
@@ -1259,6 +1372,8 @@
       '<select class="select" id="drill-level" aria-label="Stufe"><option value="">Alle Stufen</option>' +
       '<option value="einsteiger"' + (f.level === 'einsteiger' ? ' selected' : '') + '>Für Einsteiger</option>' +
       '<option value="fortgeschritten"' + (f.level === 'fortgeschritten' ? ' selected' : '') + '>Für Fortgeschrittene</option></select>' +
+      '<select class="select" id="drill-src" aria-label="Herkunft"><option value="">Alle Drills</option>' +
+      Object.keys(DRILL_SRC).filter((k) => k !== 'team' || inTeam()).map((k) => '<option value="' + k + '"' + (f.src === k ? ' selected' : '') + '>' + esc(DRILL_SRC[k]) + '</option>').join('') + '</select>' +
       '<button class="chip' + (f.fav ? ' is-active' : '') + '" type="button" id="drill-fav" aria-pressed="' + f.fav + '">' + icon('star') + 'Favoriten</button>' +
       '</div></div>' +
       '<div id="drill-results" aria-live="polite"></div>' +
@@ -1298,6 +1413,7 @@
       subtitle: plural(vis.length, 'Drill', 'Drills') + ' · Attack, Defense, Goalie, Team',
       docTitle: 'Drills',
       actions: [SETTINGS_ACTION],
+      cloudRefresh: ['drills', 'fav', 'auth'],
       html,
       mount(root) {
         resultsEl = $('#drill-results', root);
@@ -1318,6 +1434,7 @@
         });
         $('#drill-cat', root).addEventListener('change', (e) => { f.cat = e.target.value; renderResults(); });
         $('#drill-level', root).addEventListener('change', (e) => { f.level = e.target.value; renderResults(); });
+        $('#drill-src', root).addEventListener('change', (e) => { f.src = e.target.value; renderResults(); });
         $('#drill-fav', root).addEventListener('click', (e) => {
           f.fav = !f.fav;
           e.currentTarget.classList.toggle('is-active', f.fav);
@@ -1328,7 +1445,7 @@
       onFavChange() { if (f.fav) renderResults(); },
       on: {
         'reset-filter': () => {
-          Object.assign(f, { q: '', pos: 'all', cat: '', level: '', fav: false });
+          Object.assign(f, { q: '', pos: 'all', cat: '', level: '', fav: false, src: '' });
           refresh();
         }
       }
@@ -1416,8 +1533,14 @@
       (usedIn ? '<p class="hint">' + icon('clipboard') + 'Verwendet in ' + plural(usedIn, 'gespeichertem Training', 'gespeicherten Trainings') + '</p>' : '');
 
     function openMenu() {
-      const items = [menuItem('drill-edit', 'edit', d.custom ? 'Bearbeiten' : 'Anpassen', d.custom ? '' : 'Eigene Version dieses Standard-Drills')];
-      items.push(menuItem('drill-copy', 'copy', 'Als eigenen Drill kopieren', 'Vorlage für eine Variante'));
+      const items = [];
+      if (!d.team) items.push(menuItem('drill-edit', 'edit', d.custom ? 'Bearbeiten' : 'Anpassen', d.custom ? '' : 'Eigene Version dieses Standard-Drills'));
+      items.push(menuItem('drill-copy', 'copy', 'Als eigenen Drill kopieren', d.team ? 'Eigene Version zum Anpassen' : 'Vorlage für eine Variante'));
+      if (inTeam() && d.custom) {
+        items.push(d.shared ? menuItem('drill-unshare', 'users', 'Nicht mehr mit dem Team teilen', 'Bleibt in deinem privaten Bereich')
+          : menuItem('drill-teamshare', 'users', 'Mit Team teilen', 'Alle in „' + cloud.team.name + '“ sehen ihn'));
+      }
+      if (inTeam() && d.team && (d.authorId === myUid() || isCoachRole())) items.push(menuItem('drill-unshare', 'trash', 'Aus dem Team entfernen', 'Für alle im Team', true));
       items.push(menuItem('drill-share', 'share', 'Beschreibung teilen', 'Als Text, z. B. für WhatsApp oder Mail'));
       if (d.custom || d.modified) {
         items.push(menuItem('drill-file', 'download', 'Als Datei teilen', 'Andere Coaches importieren sie in den Einstellungen'));
@@ -1442,6 +1565,7 @@
       subtitle: CATEGORIES[d.category],
       docTitle: d.name,
       back: '#/drills',
+      cloudRefresh: ['drills', 'fav', 'auth', 'events'],
       actions: [{ action: 'drill-menu', icon: 'more', label: 'Weitere Aktionen' }],
       html,
       on: {
@@ -1452,6 +1576,8 @@
           go('#/drills/neu');
         },
         'drill-share': () => shareText(d.name, drillText(d)),
+        'drill-teamshare': () => shareToTeam('drills', id),
+        'drill-unshare': () => unshareFromTeam('drills', d, () => { if (d.team) goBack('#/team/inhalte'); }),
         'drill-file': () => shareOrDownload('drill-' + slug(d.name) + '.json', exportJson('drills', { customDrills: [stripDrill(d)] }), d.name),
         'drill-code': () => showTextSheet('Code für js/drills.js', drillCode(d),
           'So wird der Drill für alle Coaches sichtbar: In deinem GitHub-Repository die Datei <code>js/drills.js</code> öffnen, diesen Code direkt unter der Zeile <code>window.CL_DRILLS = [</code> einfügen und speichern (Commit).' +
@@ -1467,7 +1593,7 @@
         'drill-delete': async () => {
           const ok = await confirmDialog({
             title: 'Drill löschen?',
-            text: '„' + d.name + '“ wird endgültig gelöscht.' + (usedIn ? ' Er bleibt in ' + plural(usedIn, 'Training', 'Trainings') + ' als Name stehen, ohne Erklärung.' : ''),
+            text: '„' + d.name + '“ wird endgültig gelöscht.' + (d.shared ? ' Er wird auch aus dem Team entfernt.' : '') + (usedIn ? ' Er bleibt in ' + plural(usedIn, 'Training', 'Trainings') + ' als Name stehen, ohne Erklärung.' : ''),
             ok: 'Löschen',
             danger: true
           });
@@ -2293,7 +2419,8 @@
         '<div class="btn-row"><a class="btn" href="#/zufall">' + icon('dice') + 'Zufalls-Training</a><a class="btn btn-primary" href="#/baustein">' + icon('blocks') + 'Baustein-Modus</a></div></div>';
     return {
       title: 'Meine Trainings',
-      subtitle: ts.length ? plural(ts.length, 'Training', 'Trainings') + ' auf diesem Gerät' : 'Gespeicherte Pläne',
+      subtitle: ts.length ? plural(ts.length, 'Training', 'Trainings') + (cloud.user ? ' in deinem Profil' : ' auf diesem Gerät') : 'Gespeicherte Pläne',
+      cloudRefresh: ['trainings', 'auth'],
       docTitle: 'Trainings',
       actions: [SETTINGS_ACTION],
       html
@@ -2362,6 +2489,7 @@
       subtitle: t.date ? fmtDateShort(t.date) + (t.time ? ' · ' + t.time : '') : 'Ohne Datum',
       docTitle: t.title,
       back: '#/trainings',
+      cloudRefresh: ['trainings', 'drills', 'auth'],
       actions: [{ action: 't-menu', icon: 'more', label: 'Weitere Aktionen' }],
       html,
       mount(root) {
@@ -2672,12 +2800,14 @@
      ===================================================================== */
   const BOARD_UI = { icon, esc, openSheet, closeSheet, toast, confirm: confirmDialog };
   const TYPE_ORDER = Object.keys(PLAY_TYPES);
-  const playFilter = { q: '', type: '' };
+  const playFilter = { q: '', type: '', src: '' };
+  const PLAY_SRC = { fav: 'Favoriten', team: 'Vom Team geteilt', mine: 'Meine Spielzüge' };
   let pendingPlayPrefill = null;
 
   const sideBadge = (p) => '<span class="badge ' + SIDES[p.side].cls + '">' + icon(SIDES[p.side].icon) + esc(SIDES[p.side].label) + '</span>';
   const typeBadge = (p) => '<span class="badge badge-soft">' + esc(PLAY_TYPES[p.type]) + '</span>';
-  const playOrigin = (p) => (p.custom ? '<span class="badge badge-custom">Eigener Spielzug</span>' : '');
+  const playOrigin = (p) => (p.team ? '<span class="badge badge-team">' + icon('users') + esc(firstName(p.authorName) || 'Team') + '</span>'
+    : p.custom ? '<span class="badge badge-custom">' + (p.shared ? 'Eigener Spielzug · geteilt' : 'Eigener Spielzug') + '</span>' : '');
   const byType = (a, b) => TYPE_ORDER.indexOf(a.type) - TYPE_ORDER.indexOf(b.type) || byName(a, b);
 
   function playCard(p) {
@@ -2694,6 +2824,9 @@
     return playList.filter((p) => {
       if (side !== 'all' && p.side !== side) return false;
       if (f.type && p.type !== f.type) return false;
+      if (f.src === 'fav' && !isFavPlay(p.id)) return false;
+      if (f.src === 'team' && !p.team && !p.shared) return false;
+      if (f.src === 'mine' && !p.custom) return false;
       if (!words.length) return true;
       const hay = norm([p.name, p.summary, SIDES[p.side].label, PLAY_TYPES[p.type], p.keys.join(' '), p.mistakes.join(' '),
         p.board.layers.map((l) => l.name + ' ' + l.note).join(' ')].join(' '));
@@ -2701,8 +2834,10 @@
     });
   }
 
-  function viewPlaybook(side) {
+  function viewPlaybook(side, query) {
     const f = playFilter;
+    if (query && query.src != null && (query.src === '' || PLAY_SRC[query.src])) f.src = query.src;
+    if (f.src === 'team' && !inTeam()) f.src = '';
     const all = side === 'all';
     const cnt = (s) => playList.filter((p) => p.side === s).length;
     const types = TYPE_ORDER.filter((t) => playList.some((p) => (all || p.side === side) && p.type === t));
@@ -2719,6 +2854,8 @@
     }
     html += '<div class="pb-filter">' +
       '<label class="search">' + icon('search') + '<input type="search" id="pb-q" placeholder="Spielzug suchen …" autocomplete="off" enterkeyhint="search" aria-label="Spielzüge durchsuchen" value="' + esc(f.q) + '"></label>' +
+      '<div class="filter-row"><select class="select" id="pb-src" aria-label="Auswahl"><option value="">Alle Spielzüge</option>' +
+      Object.keys(PLAY_SRC).filter((k) => k !== 'team' || inTeam()).map((k) => '<option value="' + k + '"' + (f.src === k ? ' selected' : '') + '>' + esc(PLAY_SRC[k]) + '</option>').join('') + '</select></div>' +
       '<div class="chips" id="pb-types">' + [''].concat(types).map((t) => '<button class="chip chip-sm' + (f.type === t ? ' is-active' : '') + '" type="button" data-ptype="' + t + '" aria-pressed="' + (f.type === t) + '">' +
         esc(t ? PLAY_TYPES[t] : 'Alle Arten') + '</button>').join('') + '</div></div>' +
       '<div id="pb-results" aria-live="polite"></div>' +
@@ -2756,12 +2893,14 @@
       docTitle: all ? 'Playbook' : SIDES[side].label,
       tab: all ? 'pb-all' : 'pb-' + side,
       actions: [SETTINGS_ACTION],
+      cloudRefresh: ['plays', 'fav', 'auth'],
       html,
       mount(root) {
         resultsEl = $('#pb-results', root);
         renderResults();
         const q = $('#pb-q', root);
         q.addEventListener('input', debounce(() => { f.q = q.value; renderResults(); }, 150));
+        $('#pb-src', root).addEventListener('change', (e) => { f.src = e.target.value; renderResults(); });
         q.addEventListener('keydown', (e) => { if (e.key === 'Enter') q.blur(); });
         $('#pb-types', root).addEventListener('click', (e) => {
           const b = e.target.closest('[data-ptype]');
@@ -2776,7 +2915,7 @@
         });
       },
       on: {
-        'pb-reset': () => { Object.assign(f, { q: '', type: '' }); refresh(); }
+        'pb-reset': () => { Object.assign(f, { q: '', type: '', src: '' }); refresh(); }
       }
     };
   }
@@ -2807,6 +2946,8 @@
     return '<section class="detail-head ' + SIDES[p.side].cls + '"><div class="badges">' + sideBadge(p) + typeBadge(p) + playOrigin(p) +
       (o.shared ? '<span class="badge badge-custom">Geteilt</span>' : '') + '</div>' +
       '<h1>' + esc(p.name) + '</h1>' + (p.summary ? '<p class="lead">' + nl2br(p.summary) + '</p>' : '') + '</section>' +
+      (o.fav ? '<div class="action-row"><button class="btn fav-toggle' + (isFavPlay(p.id) ? ' is-on' : '') + '" type="button" data-action="toggle-favplay" data-id="' + esc(p.id) + '" aria-pressed="' + isFavPlay(p.id) + '">' +
+        icon('star') + '<span>' + (isFavPlay(p.id) ? 'Gemerkt' : 'Merken') + '</span></button></div>' : '') +
       '<section class="card pb-board-card ' + SIDES[p.side].cls + '"><div class="pb-viewer"></div>' +
       '<div class="btn-row"><button class="btn" type="button" data-action="pb-full">' + icon('expand') + 'Vollbild</button>' +
       '<button class="btn" type="button" data-action="pb-wb">' + icon('board') + 'Im Whiteboard öffnen</button></div></section>' +
@@ -2938,6 +3079,11 @@
     function openMenu() {
       const items = [];
       if (p.custom) items.push(menuItem('pb-edit', 'edit', 'Bearbeiten'));
+      if (inTeam() && p.custom) {
+        items.push(p.shared ? menuItem('pb-unshare', 'users', 'Nicht mehr mit dem Team teilen', 'Bleibt in deinem privaten Bereich')
+          : menuItem('pb-teamshare', 'users', 'Mit Team teilen', 'Alle in „' + cloud.team.name + '“ sehen ihn'));
+      }
+      if (inTeam() && p.team && (p.authorId === myUid() || isCoachRole())) items.push(menuItem('pb-unshare', 'trash', 'Aus dem Team entfernen', 'Für alle im Team', true));
       items.push(menuItem('pb-copy', 'copy', 'Als eigenen Spielzug kopieren', 'Vorlage für eine Variante'));
       items.push(menuItem('pb-link', 'share', 'Link teilen', 'Spieler öffnen den Spielzug direkt in der App'));
       items.push(menuItem('pb-text', 'note', 'Als Text teilen', 'Erklärung für WhatsApp oder Mail'));
@@ -2956,7 +3102,8 @@
       back: '#/playbook/' + p.side,
       tab: 'pb-' + p.side,
       actions: [{ action: 'pb-menu', icon: 'more', label: 'Weitere Aktionen' }],
-      html: playDetailHtml(p),
+      html: playDetailHtml(p, { fav: true }),
+      cloudRefresh: ['plays', 'auth'],
       mount(root) {
         viewer = BOARD.mountViewer($('.pb-viewer', root), p.board, BOARD_UI, { onFullscreen: (s) => openPlayFull(p, s) });
         playLink(p).then((u) => { link = u; }).catch(() => {});
@@ -2971,11 +3118,13 @@
         },
         'pb-link': () => sharePlayLink(p, link),
         'pb-text': () => shareText(p.name, playText(p)),
+        'pb-teamshare': () => shareToTeam('plays', p.id),
+        'pb-unshare': () => unshareFromTeam('plays', p, () => { if (p.team) goBack('#/team/inhalte'); }),
         'pb-file': () => shareOrDownload('spielzug-' + slug(p.name) + '.json', exportJson('plays', { customPlays: [Object.assign(stripPlay(p), { updatedAt: p.updatedAt })] }), p.name),
         'pb-code': () => showTextSheet('Code für js/plays.js', playCode(p),
           'So sehen alle Spieler und Coaches den Spielzug: In deinem GitHub-Repository die Datei <code>js/plays.js</code> öffnen, diesen Code direkt unter der Zeile <code>window.CL_PLAYS = [</code> einfügen und speichern (Commit).'),
         'pb-delete': async () => {
-          const ok = await confirmDialog({ title: 'Spielzug löschen?', text: '„' + p.name + '“ wird endgültig gelöscht.', ok: 'Löschen', danger: true });
+          const ok = await confirmDialog({ title: 'Spielzug löschen?', text: '„' + p.name + '“ wird endgültig gelöscht.' + (p.shared ? ' Er wird auch aus dem Team entfernt.' : ''), ok: 'Löschen', danger: true });
           if (!ok) return;
           state.customPlays = state.customPlays.filter((x) => x.id !== p.id);
           rebuildPlays();
@@ -3452,6 +3601,11 @@
           toast('Alle Drills sind wieder sichtbar');
         },
         's-reset': async () => {
+          if (cloud.user) {
+            toast('Du bist angemeldet – bitte zuerst im Profil abmelden. Deine Profil-Daten bleiben dabei erhalten.', { duration: 6000 });
+            go('#/profil');
+            return;
+          }
           const ok = await confirmDialog({
             title: 'Alle Daten löschen?',
             text: 'Eigene Drills, Spielzüge, Whiteboard, Trainings, Favoriten und Einstellungen auf diesem Gerät werden endgültig gelöscht. Tipp: Vorher ein Backup exportieren.',
@@ -3470,6 +3624,1720 @@
         },
         's-update': checkUpdates
       }
+    };
+  }
+
+  /* =====================================================================
+     5k. Login, Profil & Team (Firebase)
+     ---------------------------------------------------------------------
+     Ohne Eintrag in js/firebase-config.js läuft alles wie bisher nur lokal.
+     Mit Login:
+       - Privater Bereich: eigene Drills, Spielzüge, Trainings und Favoriten liegen im
+         Profil (users/{uid}) und sind auf allen Geräten gleich.
+       - Team-Bereich (teams/{teamId}): Termine mit An-/Abmeldung, Trainingsvorschlag
+         nach den Zusagen, verantwortliche Person, geteilte Drills und Spielzüge.
+     Gespeichert wird lokal wie bisher; save() lädt Änderungen danach automatisch hoch.
+     ===================================================================== */
+  const PRIV_KINDS = {
+    drills: { key: 'customDrills', norm: normalizeDrill, rebuild: () => rebuildIndex(), label: ['eigener Drill', 'eigene Drills'] },
+    plays: { key: 'customPlays', norm: normalizePlay, rebuild: () => rebuildPlays(), label: ['eigener Spielzug', 'eigene Spielzüge'] },
+    trainings: { key: 'trainings', norm: normalizeTraining, rebuild: () => {}, label: ['Training', 'Trainings'] }
+  };
+  /** Was zuletzt mit der Datenbank abgeglichen wurde (id → JSON). null = noch nicht geladen. */
+  const synced = { drills: null, plays: null, trainings: null, fav: null };
+  const privSubs = [];
+  const teamSubs = [];
+  let pendingProfile = null;
+  let leavingTeam = '';
+  let migratedCount = 0;
+  const suggestRolls = {};
+  const JOIN_KEY = 'cl-join-code';
+
+  const loggedIn = () => !!cloud.user;
+  const inTeam = () => !!(cloud.user && cloud.teamId && cloud.member && cloud.team);
+  const isCoachRole = () => !!(cloud.member && (cloud.member.role === 'admin' || cloud.member.role === 'coach'));
+  const isAdminRole = () => !!(cloud.member && cloud.member.role === 'admin');
+  const myName = () => (cloud.profile && cloud.profile.name) || (cloud.user ? cloud.user.email.split('@')[0] : '');
+  const teamPath = (sub) => 'teams/' + cloud.teamId + (sub ? '/' + sub : '');
+  const unsubAll = (arr) => { arr.forEach((u) => { try { u(); } catch (e) { /* egal */ } }); arr.length = 0; };
+  const isObj = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
+  const union = (a, b) => Array.from(new Set((a || []).concat(b || [])));
+  const posList = (v) => Array.from(new Set((Array.isArray(v) ? v : []).filter((p) => PLAYER_POS[p])));
+  const firstName = (n) => String(n || '').trim().split(/\s+/)[0] || '';
+  function initials(n) {
+    const w = String(n || '').trim().split(/\s+/).filter(Boolean);
+    return ((w[0] || '?').charAt(0) + (w.length > 1 ? w[w.length - 1].charAt(0) : '')).toUpperCase();
+  }
+  const avatar = (n, cls) => '<span class="avatar' + (cls ? ' ' + cls : '') + '" aria-hidden="true">' + esc(initials(n)) + '</span>';
+  const ppBadge = (p) => '<span class="badge ' + PLAYER_POS[p].cls + '">' + esc(PLAYER_POS[p].label) + '</span>';
+  const ppBadges = (list) => (list || []).map(ppBadge).join('');
+  const addDaysISO = (iso, n) => {
+    const d = isoToDate(iso) || new Date();
+    d.setDate(d.getDate() + n);
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  };
+  const evKey = (e) => e.date + ' ' + (e.time || '99:99');
+  const byEv = (a, b) => evKey(a).localeCompare(evKey(b));
+  const evEnd = (e) => (parseHM(e.time) == null ? '' : fmtHM(parseHM(e.time) + e.duration));
+  const evWhen = (e) => fmtDateLong(e.date) + (e.time ? ' · ' + e.time + '–' + evEnd(e) : '');
+  const getEvent = (id) => cloud.events.find((e) => e.id === id) || null;
+  const memberById = (u) => cloud.members.find((m) => m.uid === u) || null;
+  const memberName = (u, fallback) => { const m = memberById(u); return m ? m.name : fallback || ''; };
+  function hashStr(s) {
+    let h = 2166136261;
+    for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return h >>> 0;
+  }
+  const INVITE_ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  function newCode() {
+    const a = new Uint32Array(8);
+    crypto.getRandomValues(a);
+    return Array.from(a, (n) => INVITE_ABC[n % INVITE_ABC.length]).join('');
+  }
+  const cleanCode = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+  const fmtCode = (c) => (c ? c.slice(0, 4) + '-' + c.slice(4) : '');
+  const appUrl = () => location.origin + location.pathname;
+  function pendingJoinCode() {
+    try { return cleanCode(localStorage.getItem(JOIN_KEY) || ''); } catch (e) { return ''; }
+  }
+  function setPendingJoin(code) {
+    try { if (code) localStorage.setItem(JOIN_KEY, code); else localStorage.removeItem(JOIN_KEY); } catch (e) { /* egal */ }
+  }
+
+  function withTimeout(p, ms) {
+    return Promise.race([p, new Promise((resolve, reject) => setTimeout(() => {
+      const e = new Error('timeout');
+      e.code = 'timeout';
+      reject(e);
+    }, ms || 15000))]);
+  }
+  function cloudErrorText(e) {
+    const c = (e && e.code) || (e && e.message) || '';
+    const M = {
+      'auth/invalid-credential': 'E-Mail oder Passwort stimmt nicht.',
+      'auth/invalid-login-credentials': 'E-Mail oder Passwort stimmt nicht.',
+      'auth/wrong-password': 'E-Mail oder Passwort stimmt nicht.',
+      'auth/user-not-found': 'E-Mail oder Passwort stimmt nicht.',
+      'auth/invalid-email': 'Diese E-Mail-Adresse ist ungültig.',
+      'auth/missing-password': 'Bitte ein Passwort eingeben.',
+      'auth/email-already-in-use': 'Mit dieser E-Mail gibt es schon ein Profil – bitte anmelden.',
+      'auth/weak-password': 'Das Passwort braucht mindestens 6 Zeichen.',
+      'auth/too-many-requests': 'Zu viele Versuche – bitte in ein paar Minuten nochmal.',
+      'auth/network-request-failed': 'Keine Verbindung – bitte Internet prüfen.',
+      'auth/requires-recent-login': 'Aus Sicherheitsgründen bitte ab- und wieder anmelden und es dann nochmal versuchen.',
+      'auth/operation-not-allowed': 'Login mit E-Mail ist in Firebase noch nicht eingeschaltet (Authentication → Sign-in method).',
+      'auth/unauthorized-domain': 'Diese Web-Adresse ist in Firebase noch nicht freigegeben (Authentication → Settings → Authorized domains).',
+      'permission-denied': 'Dafür fehlt die Berechtigung.',
+      'unavailable': 'Keine Verbindung – bitte später nochmal versuchen.',
+      'timeout': 'Keine Antwort vom Server – bist du online?',
+      'not-found': 'Nicht gefunden – wurde es inzwischen gelöscht?',
+      'invalid-code': 'Diesen Einladungscode gibt es nicht. Bitte nochmal prüfen.'
+    };
+    return M[c] || 'Das hat nicht geklappt' + (c ? ' (' + c + ')' : '') + '.';
+  }
+  function writeError(e) {
+    console.warn('Speichern im Profil/Team:', e);
+    toast(cloudErrorText(e));
+  }
+  function subError(e) {
+    console.warn('Datenbank:', e);
+    if (e && e.code === 'permission-denied') cloud.error = 'rules';
+    cloudChanged('auth');
+  }
+
+  /* ---------- Normalisieren (Daten aus der Datenbank sind nie vertrauenswürdig) ---------- */
+  function normalizeProfile(d) {
+    const names = {};
+    if (isObj(d.teamNames)) Object.keys(d.teamNames).forEach((k) => { if (isId(k)) names[k] = str(d.teamNames[k], 60); });
+    return {
+      name: str(d.name, 60),
+      positions: posList(d.positions),
+      teams: strArr(d.teams),
+      teamNames: names,
+      activeTeam: isId(d.activeTeam) ? d.activeTeam : '',
+      favorites: strArr(d.favorites),
+      favPlays: strArr(d.favPlays)
+    };
+  }
+  const normalizeMember = (d, id) => ({
+    uid: id,
+    name: str(d.name, 60) || 'Mitglied',
+    positions: posList(d.positions),
+    role: ROLES[d.role] ? d.role : 'player',
+    joinedAt: Number(d.joinedAt) || 0
+  });
+  const normalizeTeam = (d, id) => ({ id, name: str(d.name, 60) || 'Team', inviteCode: cleanCode(d.inviteCode), createdBy: str(d.createdBy, 80) });
+  function normalizeEventPlan(p) {
+    if (!isObj(p) || !Array.isArray(p.items)) return null;
+    return {
+      title: str(p.title, 120),
+      focus: FOCUS_INFO[p.focus] ? p.focus : '',
+      targetDuration: clampInt(p.targetDuration, 0, 300, 0),
+      items: normalizeItems(p.items),
+      drills: (Array.isArray(p.drills) ? p.drills : []).slice(0, 60).map(normalizeDrill)
+    };
+  }
+  function normalizeEvent(d) {
+    if (!d || !isId(d.id) || !/^\d{4}-\d{2}-\d{2}$/.test(d.date || '')) return null;
+    const rsvp = {};
+    if (isObj(d.rsvp)) {
+      Object.keys(d.rsvp).forEach((u) => {
+        const r = d.rsvp[u];
+        if (isId(u) && r && (r.s === 'yes' || r.s === 'no')) rsvp[u] = { s: r.s, c: str(r.c, 200), n: str(r.n, 60), t: Number(r.t) || 0 };
+      });
+    }
+    let plan = null;
+    if (typeof d.planJson === 'string' && d.planJson) {
+      try { plan = normalizeEventPlan(JSON.parse(d.planJson)); } catch (e) { plan = null; }
+    }
+    return {
+      id: d.id,
+      title: str(d.title, 120) || 'Training',
+      date: d.date,
+      time: /^\d{1,2}:\d{2}$/.test(d.time || '') ? d.time : '',
+      duration: clampInt(d.duration, 15, 300, 90),
+      place: str(d.place, 120),
+      note: str(d.note, 1000),
+      responsibleId: isId(d.responsibleId) ? d.responsibleId : '',
+      responsibleName: str(d.responsibleName, 60),
+      cancelled: !!d.cancelled,
+      plan,
+      planBy: str(d.planBy, 60),
+      rsvp,
+      createdAt: Number(d.createdAt) || 0
+    };
+  }
+  const teamItem = (norm) => (doc) => {
+    try {
+      const x = norm(JSON.parse(doc.data));
+      return Object.assign(x, { id: doc.id, authorId: str(doc.authorId, 80), authorName: str(doc.authorName, 60) || 'Mitglied', sharedAt: Number(doc.sharedAt) || 0 });
+    } catch (e) { return null; }
+  };
+
+  /* ---------- Änderungen anzeigen ---------- */
+  let cloudTimer = 0;
+  let cloudPending = false;
+  const cloudTopics = new Set();
+  const isEditing = () => {
+    const a = document.activeElement;
+    return !!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.closest('#view'));
+  };
+  /**
+   * Meldet geänderte Daten (Themen: auth, fav, drills, plays, trainings, events, members).
+   * Ansichten mit cloudRefresh: true bzw. [Themen] werden neu aufgebaut – aber nie mitten
+   * im Tippen oder bei offenem Sheet (dann nach dem Schliessen).
+   */
+  function cloudChanged() {
+    for (let i = 0; i < arguments.length; i++) cloudTopics.add(arguments[i]);
+    if (!arguments.length) cloudTopics.add('auth');
+    clearTimeout(cloudTimer);
+    cloudTimer = setTimeout(applyCloudChange, 60);
+  }
+  const wantsRefresh = (v, topics) => !!v && (v.cloudRefresh === true || (Array.isArray(v.cloudRefresh) && v.cloudRefresh.some((t) => topics.has(t))));
+  function applyCloudChange() {
+    const topics = new Set(cloudTopics);
+    cloudTopics.clear();
+    rebuildIndex();
+    rebuildPlays();
+    if (!currentView) return;
+    if (!wantsRefresh(currentView, topics)) { renderTopbar(currentView); return; }
+    if (sheets.length || isEditing()) { cloudPending = true; return; }
+    cloudPending = false;
+    refresh();
+  }
+  function flushCloudRefresh() {
+    if (!cloudPending) return;
+    setTimeout(() => {
+      if (cloudPending && !sheets.length && !isEditing() && currentView && currentView.cloudRefresh) { cloudPending = false; refresh(); }
+    }, 250);
+  }
+  document.addEventListener('focusout', flushCloudRefresh);
+
+  /* ---------- Start & Anmeldestatus ---------- */
+  function startCloud() {
+    if (!cloud.configured) return;
+    if (!window.CL || !CL.cloud) { cloud.status = 'error'; return; }
+    cloud.status = 'loading';
+    CL.cloud.start(CLOUD_CFG).then((driver) => {
+      cloud.driver = driver;
+      driver.auth.onChange(onAuth);
+    }).catch((e) => {
+      console.warn('Login/Team nicht verfügbar:', e);
+      cloud.status = 'error';
+      cloudChanged('auth');
+    });
+  }
+  function retryCloud() {
+    cloud.status = 'loading';
+    refresh();
+    startCloud();
+  }
+
+  function clearPrivateData() {
+    state.customDrills = [];
+    state.customPlays = [];
+    state.trainings = [];
+    state.favorites = [];
+    state.favPlays = [];
+    state.draft = null;
+    state.genResult = null;
+    state.live = null;
+    state.syncMeta = defaultSyncMeta();
+    writeLocal();
+    rebuildIndex();
+    rebuildPlays();
+  }
+
+  function onAuth(user) {
+    const prev = cloud.user ? cloud.user.uid : '';
+    cloud.status = 'ready';
+    if (user && prev === user.uid) { cloudChanged('auth'); return; }
+    unsubAll(privSubs);
+    unsubAll(teamSubs);
+    Object.keys(synced).forEach((k) => { synced[k] = null; });
+    resetTeamData();
+    cloud.teamId = '';
+    cloud.user = user;
+    cloud.profile = null;
+    cloud.profileLoaded = false;
+    cloud.error = '';
+    if (!user) {
+      // Abgemeldet (auch in einem anderen Tab): private Daten des früheren Logins vom Gerät entfernen
+      if (state.syncMeta.owner) clearPrivateData();
+    } else {
+      if (state.syncMeta.owner && state.syncMeta.owner !== user.uid) clearPrivateData();
+      state.syncMeta.owner = user.uid;
+      writeLocal();
+      attachPrivate();
+    }
+    cloudChanged('auth', 'fav', 'drills', 'plays', 'trainings');
+  }
+
+  function attachPrivate() {
+    const db = cloud.driver.db;
+    const u = cloud.user.uid;
+    migratedCount = 0;
+    privSubs.push(db.watchDoc('users/' + u, (d, fromCache) => { if (!d && fromCache) return; onProfile(d); }, subError));
+    Object.keys(PRIV_KINDS).forEach((kind) => {
+      privSubs.push(db.watchCol('users/' + u + '/' + kind, null, (docs) => onPrivSnap(kind, docs), subError));
+    });
+  }
+
+  /* ---------- Privater Bereich: abgleichen ---------- */
+  function updateMeta(kind) {
+    const meta = {};
+    synced[kind].forEach((json, id) => {
+      let t = 1;
+      try { t = JSON.parse(json).updatedAt || 1; } catch (e) { t = 1; }
+      meta[id] = t;
+    });
+    state.syncMeta[kind] = meta;
+  }
+
+  function onPrivSnap(kind, docs) {
+    if (!cloud.user) return;
+    const K = PRIV_KINDS[kind];
+    const remote = new Map();
+    docs.forEach((doc) => {
+      let x = null;
+      try { x = K.norm(JSON.parse(doc.data)); } catch (e) { x = null; }
+      if (x && x.id === doc.id) remote.set(x.id, x);
+    });
+    const local = new Map(state[K.key].map((x) => [x.id, x]));
+    const out = new Map(remote);
+    const prev = synced[kind];
+    let added = 0;
+    if (!prev) {
+      // Erster Abgleich auf diesem Gerät: Offline-Änderungen und neue lokale Einträge übernehmen
+      const meta = state.syncMeta[kind] || {};
+      local.forEach((x, id) => {
+        const r = remote.get(id);
+        if (r) { if ((x.updatedAt || 0) > (r.updatedAt || 0)) out.set(id, x); }
+        else if (!meta[id]) { out.set(id, x); added++; }
+      });
+      remote.forEach((r, id) => {
+        if (!local.has(id) && meta[id] && (r.updatedAt || 0) <= meta[id]) out.delete(id); // offline gelöscht
+      });
+    } else {
+      // Noch nicht hochgeladene lokale Änderungen behalten
+      local.forEach((x, id) => { if (prev.get(id) !== JSON.stringify(x)) out.set(id, x); });
+      prev.forEach((json, id) => { if (!local.has(id)) out.delete(id); });
+    }
+    const now = new Map();
+    remote.forEach((r, id) => now.set(id, JSON.stringify(r)));
+    synced[kind] = now;
+    updateMeta(kind);
+    state[K.key] = Array.from(out.values());
+    K.rebuild();
+    save();
+    if (added) {
+      migratedCount += added;
+      clearTimeout(onPrivSnap.t);
+      onPrivSnap.t = setTimeout(() => {
+        if (migratedCount) toast(plural(migratedCount, 'Eintrag', 'Einträge') + ' von diesem Gerät ins Profil übernommen');
+        migratedCount = 0;
+      }, 800);
+    }
+    cloudChanged(kind);
+  }
+
+  const favJson = () => JSON.stringify([state.favorites.slice().sort(), state.favPlays.slice().sort()]);
+
+  function onProfile(doc) {
+    if (!cloud.user) return;
+    cloud.profileLoaded = true;
+    if (!doc) {
+      cloud.profile = null;
+      if (pendingProfile) {
+        const p = pendingProfile;
+        pendingProfile = null;
+        writeProfile(p.name, p.positions);
+      }
+      if (cloud.teamId) attachTeam('');
+      cloudChanged('auth');
+      return;
+    }
+    const p = normalizeProfile(doc);
+    cloud.profile = p;
+    const remoteFav = JSON.stringify([p.favorites.slice().sort(), p.favPlays.slice().sort()]);
+    if (synced.fav === null) {
+      // erstes Laden: unveränderte lokale Favoriten ersetzen, sonst zusammenführen
+      if (favJson() === state.syncMeta.fav || !state.syncMeta.fav) {
+        state.favorites = state.syncMeta.fav ? p.favorites.slice() : union(p.favorites, state.favorites);
+        state.favPlays = state.syncMeta.fav ? p.favPlays.slice() : union(p.favPlays, state.favPlays);
+      } else {
+        state.favorites = union(p.favorites, state.favorites);
+        state.favPlays = union(p.favPlays, state.favPlays);
+      }
+    } else if (favJson() === synced.fav) {
+      state.favorites = p.favorites.slice();
+      state.favPlays = p.favPlays.slice();
+    }
+    synced.fav = remoteFav;
+    state.syncMeta.fav = remoteFav;
+    save();
+    if (p.activeTeam !== cloud.teamId) attachTeam(p.activeTeam);
+    cloudChanged('auth', 'fav');
+  }
+
+  const schedulePush = debounce(pushPrivate, 400);
+
+  /** Lädt lokale Änderungen (eigene Drills, Spielzüge, Trainings, Favoriten) ins Profil. */
+  function pushPrivate() {
+    if (!cloud.user || !cloud.driver) return;
+    const db = cloud.driver.db;
+    const base = 'users/' + cloud.user.uid + '/';
+    let metaChanged = false;
+    Object.keys(PRIV_KINDS).forEach((kind) => {
+      const prev = synced[kind];
+      if (!prev) return;
+      const K = PRIV_KINDS[kind];
+      const seen = new Set();
+      let changed = false;
+      state[K.key].forEach((x) => {
+        seen.add(x.id);
+        const json = JSON.stringify(x);
+        if (prev.get(x.id) === json) return;
+        prev.set(x.id, json);
+        changed = true;
+        db.set(base + kind + '/' + x.id, { data: json, updatedAt: x.updatedAt || Date.now() }).catch(writeError);
+        if (kind !== 'trainings') updateSharedCopy(kind, x, json);
+      });
+      Array.from(prev.keys()).forEach((id) => {
+        if (seen.has(id)) return;
+        prev.delete(id);
+        changed = true;
+        db.del(base + kind + '/' + id).catch(writeError);
+        if (kind !== 'trainings') removeSharedCopy(kind, id);
+      });
+      if (changed) { updateMeta(kind); metaChanged = true; }
+    });
+    if (synced.fav !== null && cloud.profile) {
+      const fav = favJson();
+      if (fav !== synced.fav) {
+        synced.fav = fav;
+        state.syncMeta.fav = fav;
+        metaChanged = true;
+        db.set('users/' + cloud.user.uid, { favorites: state.favorites, favPlays: state.favPlays, updatedAt: Date.now() }, true).catch(writeError);
+      }
+    }
+    if (metaChanged) writeLocal();
+  }
+
+  function teamList(kind) { return kind === 'drills' ? teamData.drills : teamData.plays; }
+  function updateSharedCopy(kind, x, json) {
+    if (!inTeam()) return;
+    const t = teamList(kind).find((y) => y.id === x.id);
+    if (!t || t.authorId !== cloud.user.uid) return;
+    cloud.driver.db.set(teamPath(kind + '/' + x.id), {
+      data: json, authorId: cloud.user.uid, authorName: myName(), sharedAt: t.sharedAt || Date.now(), updatedAt: Date.now()
+    }).catch(writeError);
+  }
+  function removeSharedCopy(kind, id) {
+    if (!inTeam()) return;
+    const t = teamList(kind).find((y) => y.id === id);
+    if (t && t.authorId === cloud.user.uid) cloud.driver.db.del(teamPath(kind + '/' + id)).catch(writeError);
+  }
+
+  /* ---------- Profil ---------- */
+  function writeProfile(name, positions) {
+    const db = cloud.driver.db;
+    const u = cloud.user.uid;
+    const now = Date.now();
+    const data = cloud.profile
+      ? { name, positions, updatedAt: now }
+      : { name, positions, teams: [], teamNames: {}, activeTeam: '', favorites: state.favorites, favPlays: state.favPlays, createdAt: now, updatedAt: now };
+    db.set('users/' + u, data, true).catch(writeError);
+    (cloud.profile ? cloud.profile.teams : []).forEach((tid) => {
+      db.update('teams/' + tid + '/members/' + u, { name, positions }).catch(() => { /* nicht mehr Mitglied */ });
+    });
+  }
+
+  /* ---------- Team beobachten ---------- */
+  function resetTeamData() {
+    cloud.team = null;
+    cloud.member = null;
+    cloud.members = [];
+    cloud.events = [];
+    cloud.teamLoaded = false;
+    teamData.drills = [];
+    teamData.plays = [];
+    extraDrills = new Map();
+  }
+  function rebuildExtra() {
+    extraDrills = new Map();
+    cloud.events.forEach((e) => {
+      if (e.plan) e.plan.drills.forEach((d) => { if (!extraDrills.has(d.id)) extraDrills.set(d.id, Object.assign({}, d, { embedded: true })); });
+    });
+  }
+
+  function attachTeam(tid) {
+    unsubAll(teamSubs);
+    resetTeamData();
+    cloud.teamId = tid || '';
+    rebuildIndex();
+    rebuildPlays();
+    if (!tid || !cloud.user) return;
+    const db = cloud.driver.db;
+    const base = 'teams/' + tid;
+    const mine = cloud.user.uid;
+    const still = () => cloud.teamId === tid;
+    let watching = false;
+    const err = (e) => {
+      if (!still()) return;
+      if (e && e.code === 'permission-denied') {
+        // Meist: aus dem Team entfernt worden → Mitgliedschaft prüfen
+        db.get(base + '/members/' + mine).then((d) => { if (!still()) return; if (!d) lostTeam(tid); else subError(e); }).catch(() => subError(e));
+        return;
+      }
+      subError(e);
+    };
+    teamSubs.push(db.watchDoc(base + '/members/' + mine, (doc, fromCache) => {
+      if (!still()) return;
+      if (!doc) { if (!fromCache) lostTeam(tid); return; }
+      cloud.member = normalizeMember(doc, mine);
+      if (!watching) {
+        watching = true;
+        const since = addDaysISO(todayISO(), -60);
+        teamSubs.push(db.watchDoc(base, (d) => {
+          if (!still()) return;
+          cloud.team = d ? normalizeTeam(d, tid) : null;
+          cloud.teamLoaded = true;
+          if (cloud.team && cloud.profile && cloud.profile.teamNames[tid] !== cloud.team.name) {
+            db.set('users/' + mine, { teamNames: { [tid]: cloud.team.name } }, true).catch(() => {});
+          }
+          cloudChanged('auth');
+        }, err));
+        teamSubs.push(db.watchCol(base + '/members', null, (docs) => {
+          if (!still()) return;
+          cloud.members = docs.map((d) => normalizeMember(d, d.id)).sort(byName);
+          cloudChanged('members');
+        }, err));
+        teamSubs.push(db.watchCol(base + '/drills', null, (docs) => {
+          if (!still()) return;
+          teamData.drills = docs.map(teamItem(normalizeDrill)).filter(Boolean);
+          cloudChanged('drills');
+        }, err));
+        teamSubs.push(db.watchCol(base + '/plays', null, (docs) => {
+          if (!still()) return;
+          teamData.plays = docs.map(teamItem(normalizePlay)).filter(Boolean);
+          cloudChanged('plays');
+        }, err));
+        teamSubs.push(db.watchCol(base + '/events', { where: ['date', '>=', since] }, (docs) => {
+          if (!still()) return;
+          cloud.events = docs.map(normalizeEvent).filter(Boolean).sort(byEv);
+          rebuildExtra();
+          cloudChanged('events');
+        }, err));
+      }
+      cloudChanged('auth');
+    }, err));
+  }
+
+  function lostTeam(tid) {
+    const p = cloud.profile;
+    const name = (cloud.team && cloud.team.name) || (p && p.teamNames[tid]) || '';
+    const deliberate = leavingTeam === tid;
+    leavingTeam = '';
+    cloud.error = '';
+    attachTeam('');
+    if (p && cloud.user && p.teams.indexOf(tid) >= 0) {
+      const teams = p.teams.filter((x) => x !== tid);
+      cloud.driver.db.set('users/' + cloud.user.uid, { teams, activeTeam: teams[0] || '', updatedAt: Date.now() }, true).catch(writeError);
+    }
+    if (!deliberate) toast(name ? 'Du bist nicht mehr Mitglied von „' + name + '“.' : 'Du bist nicht mehr Mitglied dieses Teams.');
+    cloudChanged('auth', 'drills', 'plays', 'events');
+  }
+
+  /* ---------- Team: erstellen, beitreten, verlassen ---------- */
+  async function createTeam(name) {
+    const db = cloud.driver.db;
+    const u = cloud.user.uid;
+    const p = cloud.profile;
+    const tid = 'tm' + uid().replace(/[^a-z0-9]/g, '');
+    const code = newCode();
+    const now = Date.now();
+    await withTimeout(db.batch([
+      { op: 'set', path: 'teams/' + tid, data: { name, createdBy: u, createdAt: now, inviteCode: code, place: '' } },
+      { op: 'set', path: 'teams/' + tid + '/members/' + u, data: { name: p.name, positions: p.positions, role: 'admin', joinedAt: now } },
+      { op: 'set', path: 'invites/' + code, data: { teamId: tid, teamName: name, createdBy: u, createdAt: now } },
+      { op: 'set', path: 'users/' + u, data: { teams: union(p.teams, [tid]), teamNames: { [tid]: name }, activeTeam: tid, updatedAt: now }, merge: true }
+    ]));
+  }
+
+  async function joinTeam(code) {
+    const db = cloud.driver.db;
+    const u = cloud.user.uid;
+    const p = cloud.profile;
+    const inv = await withTimeout(db.get('invites/' + code));
+    if (!inv || !isId(inv.teamId)) { const e = new Error('invalid-code'); e.code = 'invalid-code'; throw e; }
+    const tid = inv.teamId;
+    const teamName = str(inv.teamName, 60) || 'Team';
+    const now = Date.now();
+    const existing = await withTimeout(db.get('teams/' + tid + '/members/' + u)).catch(() => null);
+    const ops = [];
+    if (!existing) ops.push({ op: 'set', path: 'teams/' + tid + '/members/' + u, data: { name: p.name, positions: p.positions, role: 'player', joinedAt: now, invite: code } });
+    ops.push({ op: 'set', path: 'users/' + u, data: { teams: union(p.teams, [tid]), teamNames: { [tid]: teamName }, activeTeam: tid, updatedAt: now }, merge: true });
+    await withTimeout(db.batch(ops));
+    return teamName;
+  }
+
+  async function leaveTeam() {
+    if (!inTeam()) return;
+    const admins = cloud.members.filter((m) => m.role === 'admin');
+    if (isAdminRole() && admins.length === 1 && cloud.members.length > 1) {
+      toast('Ernenne zuerst eine andere Person zum Admin – sonst kann niemand mehr das Team verwalten.', { duration: 6000 });
+      return;
+    }
+    const ok = await confirmDialog({
+      title: 'Team verlassen?',
+      text: 'Du verlässt „' + cloud.team.name + '“. Termine und geteilte Inhalte des Teams siehst du danach nicht mehr. Deine eigenen Drills und Spielzüge bleiben in deinem Profil.',
+      ok: 'Verlassen',
+      danger: true
+    });
+    if (!ok) return;
+    const tid = cloud.teamId;
+    const u = cloud.user.uid;
+    const teams = cloud.profile.teams.filter((x) => x !== tid);
+    leavingTeam = tid;
+    try {
+      await withTimeout(cloud.driver.db.batch([
+        { op: 'delete', path: 'teams/' + tid + '/members/' + u },
+        { op: 'set', path: 'users/' + u, data: { teams, activeTeam: teams[0] || '', updatedAt: Date.now() }, merge: true }
+      ]));
+      toast('Team verlassen');
+    } catch (e) { leavingTeam = ''; writeError(e); }
+  }
+
+  function switchTeam(tid) {
+    if (!cloud.profile || cloud.profile.activeTeam === tid) return;
+    cloud.driver.db.set('users/' + cloud.user.uid, { activeTeam: tid, updatedAt: Date.now() }, true).catch(writeError);
+  }
+
+  /* ---------- Teilen im Team ---------- */
+  function shareToTeam(kind, id) {
+    if (!inTeam()) return;
+    const own = state[PRIV_KINDS[kind].key].find((x) => x.id === id);
+    if (!own) return;
+    const now = Date.now();
+    cloud.driver.db.set(teamPath(kind + '/' + id), {
+      data: JSON.stringify(own), authorId: cloud.user.uid, authorName: myName(), sharedAt: now, updatedAt: now
+    }).catch(writeError);
+    toast('Mit „' + cloud.team.name + '“ geteilt – alle im Team sehen es jetzt.');
+  }
+  async function unshareFromTeam(kind, item, after) {
+    const own = item.custom || item.authorId === cloud.user.uid;
+    const ok = await confirmDialog({
+      title: own ? 'Nicht mehr mit dem Team teilen?' : 'Aus dem Team entfernen?',
+      text: own
+        ? '„' + item.name + '“ verschwindet aus dem Team-Bereich. In deinem privaten Bereich bleibt es erhalten.'
+        : '„' + item.name + '“ wird für alle im Team entfernt. ' + (item.authorName || 'Die Person') + ' behält die eigene Version.',
+      ok: 'Entfernen',
+      danger: !own
+    });
+    if (!ok) return;
+    cloud.driver.db.del(teamPath(kind + '/' + item.id)).catch(writeError);
+    toast('Aus dem Team entfernt');
+    if (after) after();
+  }
+
+  /* ---------- Termine: An-/Abmelden ---------- */
+  function setRsvp(evId, s, comment, forUid) {
+    const ev = getEvent(evId);
+    if (!ev || !inTeam()) return;
+    const who = forUid || cloud.user.uid;
+    const cur = ev.rsvp[who];
+    const db = cloud.driver.db;
+    let val;
+    if (!s) val = db.DELETE;
+    else {
+      const m = memberById(who);
+      val = { s, c: comment != null ? str(comment, 200) : cur && cur.s === s ? cur.c : '', n: m ? m.name : myName(), t: Date.now() };
+    }
+    if (!forUid && comment == null && cur && cur.s === s) return; // schon so gemeldet
+    db.update(teamPath('events/' + evId), { ['rsvp.' + who]: val }).catch(writeError);
+    if (forUid) { toast('Gespeichert'); return; }
+    if (s === 'yes' && comment == null) toast('Zugesagt – bis dann! 🥍');
+    if (s === 'no' && comment == null) toast('Abgesagt', { action: 'Grund angeben', onAction: () => openRsvpComment(evId) });
+  }
+  function openRsvpComment(evId) {
+    const ev = getEvent(evId);
+    const cur = ev && ev.rsvp[cloud.user.uid];
+    if (!cur) return;
+    openSheet({
+      title: cur.s === 'no' ? 'Grund für die Absage' : 'Kommentar zur Zusage',
+      body: '<label class="field"><span>' + (cur.s === 'no' ? 'Grund (optional, sieht das Team)' : 'Kommentar (optional, sieht das Team)') + '</span>' +
+        '<input id="rsvp-c" maxlength="200" autocomplete="off" placeholder="' + (cur.s === 'no' ? 'z. B. krank, Arbeit, Ferien' : 'z. B. komme 10 Min. später') + '" value="' + esc(cur.c) + '"></label>',
+      foot: '<button class="btn" type="button" data-sheet-close>Abbrechen</button><button class="btn btn-primary" type="button" data-rsvp-save>Speichern</button>',
+      onMount(el) {
+        const inp = el.querySelector('#rsvp-c');
+        setTimeout(() => inp.focus(), 80);
+        const saveIt = () => { const v = inp.value; closeSheet(() => setRsvp(evId, cur.s, v)); };
+        el.querySelector('[data-rsvp-save]').addEventListener('click', saveIt);
+        inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); saveIt(); } });
+      }
+    });
+  }
+
+  /** Wer kommt? → { yes, no, open } mit Name und Positionen aus dem Profil */
+  function rosterOf(ev) {
+    const yes = [];
+    const no = [];
+    const open = [];
+    Object.keys(ev.rsvp).forEach((u) => {
+      const r = ev.rsvp[u];
+      const m = memberById(u);
+      const entry = { uid: u, name: m ? m.name : r.n || 'Ehemaliges Mitglied', positions: m ? m.positions : [], role: m ? m.role : '', comment: r.c };
+      (r.s === 'yes' ? yes : no).push(entry);
+    });
+    cloud.members.forEach((m) => { if (!ev.rsvp[m.uid]) open.push({ uid: m.uid, name: m.name, positions: m.positions, role: m.role, comment: '' }); });
+    [yes, no, open].forEach((l) => l.sort(byName));
+    return { yes, no, open };
+  }
+  function tallyText(list) {
+    const parts = Object.keys(PLAYER_POS).map((p) => {
+      const n = list.filter((x) => x.positions.indexOf(p) >= 0).length;
+      return n ? n + ' ' + PLAYER_POS[p].label : '';
+    }).filter(Boolean);
+    const none = list.filter((x) => !x.positions.length).length;
+    if (none) parts.push(none + ' ohne Position');
+    return parts.join(' · ');
+  }
+
+  /** Fokus aus den Positionen der Zusagen ableiten (z. B. nur Angreifer → Attack). */
+  function suggestFocus(yes) {
+    if (!yes.length) return { focus: 'balanced', reason: 'Noch keine Zusagen – darum vorerst ein ausgeglichenes Training. Der Vorschlag passt sich an, sobald sich Spieler anmelden.' };
+    let A = 0;
+    let D = 0;
+    let G = 0;
+    yes.forEach((x) => {
+      const ps = x.positions;
+      if (!ps.length) return;
+      ps.forEach((p) => {
+        const w = 1 / ps.length;
+        if (p === 'attack') A += w;
+        else if (p === 'defense') D += w;
+        else if (p === 'midfield') { A += w / 2; D += w / 2; }
+        else if (p === 'goalie') G += w;
+      });
+    });
+    if (A + D === 0 && G > 0) return { focus: 'goalie', reason: 'Angemeldet sind nur Goalies – darum Fokus Goalie.' };
+    if (A + D === 0) return { focus: 'balanced', reason: 'Bei den Zusagen ist noch keine Position im Profil hinterlegt – darum ausgeglichen.' };
+    if (G >= 2 && G / yes.length >= 0.3) return { focus: 'goalie', reason: 'Viele Goalies dabei – darum Fokus Goalie mit Schützen.' };
+    const share = A / (A + D);
+    if (share >= 0.7) return { focus: 'attack', reason: share >= 0.99 ? 'Angemeldet sind nur Angreifer – darum Fokus Attack.' : 'Vor allem Angreifer angemeldet – darum Fokus Attack.' };
+    if (share <= 0.3) return { focus: 'defense', reason: share <= 0.01 ? 'Angemeldet sind nur Verteidiger – darum Fokus Defense.' : 'Vor allem Verteidiger angemeldet – darum Fokus Defense.' };
+    return { focus: 'balanced', reason: 'Angreifer und Verteidiger gemischt – darum ausgeglichen mit Positions-Stationen.' };
+  }
+
+  /** Trainingsvorschlag für einen Termin – für alle im Team gleich (gleicher Zufallswert). */
+  function eventSuggestion(ev) {
+    const ro = rosterOf(ev);
+    const f = suggestFocus(ro.yes);
+    const goalies = ro.yes.filter((x) => x.positions.indexOf('goalie') >= 0).length;
+    const pool = DEFAULT_DRILLS.concat(teamData.drills.filter((d) => !DEFAULT_IDS.has(d.id)));
+    const res = GEN.generate(pool, {
+      focus: f.focus,
+      duration: ev.duration,
+      players: ro.yes.length ? Math.max(2, ro.yes.length) : 14,
+      goalie: ro.yes.length ? goalies > 0 : true,
+      level: 'alle',
+      conditioning: true,
+      breaks: true,
+      preferFavorites: false,
+      favorites: [],
+      hidden: [],
+      seed: hashStr(ev.id) + (suggestRolls[ev.id] || 0) * 7919
+    });
+    const r = normalizeGenResult(res);
+    r.title = ev.title;
+    return { info: f, roster: ro, result: r, goalies };
+  }
+
+  function makeEventPlan(title, focus, targetDuration, items) {
+    const its = normalizeItems(cloneItems(items));
+    const ids = Array.from(new Set(its.filter((x) => x.type === 'drill').map((x) => x.drillId)));
+    const drills = ids.map(getDrill).filter((d) => d && !d.isDefault).map(stripDrill);
+    return { title, focus: focus || '', targetDuration, items: its, drills };
+  }
+  function setEventPlan(ev, plan) {
+    cloud.driver.db.update(teamPath('events/' + ev.id), {
+      planJson: plan ? JSON.stringify(plan) : '',
+      planBy: plan ? myName() : '',
+      updatedAt: Date.now()
+    }).catch(writeError);
+  }
+
+  /** Plan eines Termins als eigenes Training speichern (für Live-Modus, Notizen, Druck). */
+  function eventToTraining(ev) {
+    const plan = ev.plan;
+    if (!plan) return null;
+    let added = false;
+    plan.drills.forEach((d) => {
+      if (!drillMap.has(d.id)) { state.customDrills.push(normalizeDrill(Object.assign({}, d, { updatedAt: Date.now() }))); added = true; }
+    });
+    if (added) rebuildIndex();
+    const id = 'ev-' + ev.id;
+    const old = getTraining(id);
+    const now = Date.now();
+    const t = normalizeTraining({
+      id, title: ev.title, date: ev.date, time: ev.time, targetDuration: ev.duration, focus: plan.focus, source: 'baustein',
+      notes: old ? old.notes : ev.note, items: cloneItems(plan.items), createdAt: old ? old.createdAt : now, updatedAt: now
+    });
+    if (old) state.trainings[state.trainings.indexOf(old)] = t;
+    else state.trainings.push(t);
+    if (state.live && state.live.trainingId === id && !state.live.done && old && JSON.stringify(old.items) !== JSON.stringify(t.items)) state.live = null;
+    save();
+    return t;
+  }
+
+  /* ---------- Bausteine für die Ansichten ---------- */
+  const loadingHtml = (text) => '<div class="empty"><div class="spinner" aria-hidden="true"></div><p>' + esc(text || 'Einen Moment …') + '</p></div>';
+
+  function cloudStateView(base) {
+    if (!cloud.configured) {
+      return Object.assign(base, {
+        html: '<div class="empty"><div class="empty-icon">' + icon('users') + '</div><h3>Login & Team sind noch nicht eingerichtet</h3>' +
+          '<p>Profile, An- und Abmeldungen und das Teilen im Team brauchen eine kleine Online-Datenbank (Firebase). ' +
+          'Wer die App betreut, findet die Anleitung im README unter „Team-Funktionen einrichten“.</p>' +
+          '<p class="small">Bis dahin funktioniert alles andere wie gewohnt auf diesem Gerät.</p>' +
+          '<div class="btn-row"><a class="btn" href="#/favoriten">' + icon('star') + 'Favoriten</a><a class="btn" href="#/einstellungen">' + icon('settings') + 'Einstellungen</a></div></div>'
+      });
+    }
+    if (cloud.status === 'error') {
+      return Object.assign(base, {
+        html: '<div class="empty"><div class="empty-icon">' + icon('warn') + '</div><h3>Keine Verbindung</h3>' +
+          '<p>Login und Team-Daten konnten nicht geladen werden. Bist du online? Alles andere funktioniert auch offline.</p>' +
+          '<div class="btn-row"><button class="btn btn-primary" type="button" data-action="cloud-retry">' + icon('refresh') + 'Nochmal versuchen</button></div></div>',
+        on: Object.assign({}, base.on, { 'cloud-retry': retryCloud })
+      });
+    }
+    if (cloud.status !== 'ready') return Object.assign(base, { html: loadingHtml('Verbinde …') });
+    return null;
+  }
+
+  function rulesNotice() {
+    return cloud.error === 'rules'
+      ? '<div class="notice warn">' + icon('warn') + '<div><b>Keine Berechtigung</b><br>Die Datenbank-Regeln fehlen oder sind veraltet. Wer die App betreut: Inhalt von <code>firestore.rules</code> in der Firebase-Konsole unter Firestore → Regeln einfügen und veröffentlichen.</div></div>'
+      : '';
+  }
+
+  function joinCreateHtml() {
+    const code = pendingJoinCode();
+    return '<section class="card join-card"><h2 class="sec-h">' + icon('users') + 'Team beitreten</h2>' +
+      '<p class="small muted">Den Einladungscode bekommst du von einem Coach oder Admin deines Teams.</p>' +
+      '<div class="join-row"><input class="input code-input" id="join-code" maxlength="9" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD-EFGH" aria-label="Einladungscode" value="' + esc(fmtCode(code)) + '">' +
+      '<button class="btn btn-primary" type="button" data-action="team-join">Beitreten</button></div></section>' +
+      '<section class="card"><h2 class="sec-h">' + icon('plus') + 'Neues Team</h2><p class="small muted">Du bist Coach und dein Team ist noch nicht in der App? Erstelle es – du wirst Admin und kannst alle einladen.</p>' +
+      '<button class="btn btn-block" type="button" data-action="team-create">' + icon('plus') + 'Team erstellen</button></section>';
+  }
+
+  /** Aktionen rund ums Team, die in mehreren Ansichten vorkommen */
+  function teamActions() {
+    return {
+      'cloud-retry': retryCloud,
+      'team-join': async (el) => {
+        const inp = document.getElementById('join-code');
+        const code = cleanCode(inp ? inp.value : pendingJoinCode());
+        if (code.length !== 8) { toast('Der Code hat 8 Zeichen, z. B. ABCD-EFGH.'); if (inp) inp.focus(); return; }
+        el.disabled = true;
+        try {
+          const name = await joinTeam(code);
+          setPendingJoin('');
+          toast('Willkommen bei „' + name + '“! 🥍');
+          go('#/team');
+        } catch (e) { el.disabled = false; toast(cloudErrorText(e)); }
+      },
+      'join-dismiss': () => { setPendingJoin(''); refresh(); },
+      'team-create': () => openSheet({
+        title: 'Team erstellen',
+        body: '<label class="field"><span>Name des Teams</span><input id="team-name" maxlength="60" autocomplete="off" value="' + esc(state.settings.teamName) + '"></label>' +
+          '<p class="small muted">Du wirst Admin. Danach lädst du Spieler und Coaches mit einem Code ein.</p>',
+        foot: '<button class="btn" type="button" data-sheet-close>Abbrechen</button><button class="btn btn-primary" type="button" data-team-ok>Erstellen</button>',
+        onMount(el) {
+          const inp = el.querySelector('#team-name');
+          const btn = el.querySelector('[data-team-ok]');
+          btn.addEventListener('click', async () => {
+            const name = str(inp.value, 60);
+            if (!name) { inp.focus(); return; }
+            btn.disabled = true;
+            try {
+              await createTeam(name);
+              closeSheet(() => {
+                toast('Team „' + name + '“ erstellt', { action: 'Einladen', onAction: openInvite });
+                go('#/team/mitglieder');
+              });
+            } catch (e) { btn.disabled = false; toast(cloudErrorText(e)); }
+          });
+        }
+      }),
+      'team-invite': () => openInvite(),
+      'team-leave': () => leaveTeam(),
+      'team-switch': () => {
+        const p = cloud.profile;
+        openSheet({
+          title: 'Team wechseln',
+          body: '<div class="menu-list">' + p.teams.map((tid) => '<button class="menu-item" type="button" data-pick-team="' + esc(tid) + '">' + icon(tid === p.activeTeam ? 'check' : 'users') +
+            '<span>' + esc(p.teamNames[tid] || 'Team') + (tid === p.activeTeam ? '<small>Aktuelles Team</small>' : '') + '</span></button>').join('') +
+            '<button class="menu-item" type="button" data-pick-team="">' + icon('plus') + '<span>Weiterem Team beitreten oder neues erstellen</span></button></div>',
+          onMount(el) {
+            el.addEventListener('click', (e) => {
+              const b = e.target.closest('[data-pick-team]');
+              if (!b) return;
+              const tid = b.getAttribute('data-pick-team');
+              closeSheet(() => {
+                if (tid) { switchTeam(tid); return; }
+                openSheet({ title: 'Weiteres Team', body: joinCreateHtml(), onMount(s) { s.addEventListener('click', (ev) => {
+                  const a = ev.target.closest('[data-action]');
+                  if (!a) return;
+                  ev.preventDefault();
+                  ev.stopPropagation();
+                  const fn = teamActions()[a.getAttribute('data-action')];
+                  if (fn) closeSheet(() => fn(a));
+                }); } });
+              });
+            });
+          }
+        });
+      }
+    };
+  }
+
+  function openInvite() {
+    if (!inTeam()) return;
+    let code = cloud.team.inviteCode;
+    const share = (c) => 'Komm ins Team „' + cloud.team.name + '“ im Trainingsplaner von ' + state.settings.teamName + ':\n' + appUrl() + '#/beitreten?code=' + c +
+      '\n\nOder in der App unter Team → Profil den Code ' + fmtCode(c) + ' eingeben.';
+    openSheet({
+      title: 'Ins Team einladen',
+      body: '<p>Mit diesem Code treten Spieler und Coaches „' + esc(cloud.team.name) + '“ bei:</p>' +
+        '<div class="invite-code" id="inv-code">' + esc(fmtCode(code) || '–') + '</div>' +
+        '<p class="small muted">Neue Mitglieder sind zuerst Spieler/in. Admins machen sie danach bei Bedarf zu Coaches.</p>' +
+        (isCoachRole() ? '<button class="btn btn-ghost btn-block" type="button" data-inv-new>' + icon('refresh') + 'Neuen Code erstellen (alter wird ungültig)</button>' : ''),
+      foot: '<button class="btn" type="button" data-inv-copy>' + icon('copy') + 'Code kopieren</button><button class="btn btn-primary" type="button" data-inv-share>' + icon('share') + 'Einladung teilen</button>',
+      onMount(el) {
+        el.querySelector('[data-inv-copy]').addEventListener('click', async () => { if (await copyText(fmtCode(code))) toast('Code kopiert'); });
+        el.querySelector('[data-inv-share]').addEventListener('click', () => shareText('Einladung ' + cloud.team.name, share(code)));
+        const nb = el.querySelector('[data-inv-new]');
+        if (nb) {
+          nb.addEventListener('click', async () => {
+            const next = newCode();
+            const ops = [
+              { op: 'set', path: 'invites/' + next, data: { teamId: cloud.teamId, teamName: cloud.team.name, createdBy: cloud.user.uid, createdAt: Date.now() } },
+              { op: 'update', path: 'teams/' + cloud.teamId, data: { inviteCode: next } }
+            ];
+            if (code) ops.unshift({ op: 'delete', path: 'invites/' + code });
+            nb.disabled = true;
+            try {
+              await withTimeout(cloud.driver.db.batch(ops));
+              code = next;
+              el.querySelector('#inv-code').textContent = fmtCode(next);
+              toast('Neuer Code erstellt');
+            } catch (e) { toast(cloudErrorText(e)); }
+            nb.disabled = false;
+          });
+        }
+      }
+    });
+  }
+
+  function positionChips(selected) {
+    return '<fieldset class="field"><legend>Position(en)</legend><div class="chips wrap">' +
+      Object.keys(PLAYER_POS).map((p) => '<label class="check-chip ' + PLAYER_POS[p].cls + '"><input type="checkbox" name="positions" value="' + p + '"' +
+        (selected.indexOf(p) >= 0 ? ' checked' : '') + '><span>' + esc(PLAYER_POS[p].label) + '</span></label>').join('') +
+      '</div><small>Damit schlägt die App Trainings passend zu den Anmeldungen vor.</small></fieldset>';
+  }
+
+  function openProfileEdit() {
+    const p = cloud.profile;
+    openSheet({
+      title: 'Profil bearbeiten',
+      body: '<form class="form" id="pf-form" novalidate><label class="field"><span>Name</span><input name="name" maxlength="60" autocomplete="name" value="' + esc(p.name) + '"></label>' +
+        positionChips(p.positions) + '</form>',
+      foot: '<button class="btn" type="button" data-sheet-close>Abbrechen</button><button class="btn btn-primary" type="button" data-pf-save>Speichern</button>',
+      onMount(el) {
+        el.querySelector('[data-pf-save]').addEventListener('click', () => {
+          const fd = new FormData(el.querySelector('#pf-form'));
+          const name = str(fd.get('name'), 60);
+          if (!name) { el.querySelector('[name="name"]').focus(); return; }
+          writeProfile(name, posList(fd.getAll('positions')));
+          closeSheet(() => toast('Profil gespeichert'));
+        });
+      }
+    });
+  }
+
+  /* ---------- Ansicht: Profil / Login ---------- */
+  let authMode = 'login';
+  let authMail = '';
+
+  function viewAuth(base) {
+    const signup = authMode === 'signup';
+    const html = '<section class="hero auth-hero">' + FIELD + '<div class="hero-logo">' + logo() + '</div><div class="hero-text">' +
+      '<div class="hero-kicker">' + esc(state.settings.teamName) + '</div><h2>' + (signup ? 'Profil erstellen' : 'Anmelden') + '</h2></div></section>' +
+      (pendingJoinCode() ? '<div class="notice">' + icon('users') + '<div>Du wurdest in ein Team eingeladen. Melde dich an oder erstelle ein Profil – danach trittst du dem Team mit einem Tipp bei.</div></div>' : '') +
+      rulesNotice() +
+      '<section class="card"><div class="segmented" role="group" aria-label="Anmelden oder registrieren">' +
+      '<button type="button" data-action="auth-mode" data-mode="login" class="' + (signup ? '' : 'is-active') + '" aria-pressed="' + !signup + '">Anmelden</button>' +
+      '<button type="button" data-action="auth-mode" data-mode="signup" class="' + (signup ? 'is-active' : '') + '" aria-pressed="' + signup + '">Neues Profil</button></div>' +
+      '<form class="form auth-form" id="auth-form" novalidate><div class="form-error" id="form-error" role="alert" tabindex="-1" hidden></div>' +
+      (signup ? '<label class="field"><span>Vor- und Nachname</span><input name="name" maxlength="60" autocomplete="name" placeholder="z. B. Lena Muster"></label>' + positionChips([]) : '') +
+      '<label class="field"><span>E-Mail</span><input name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" value="' + esc(authMail) + '"></label>' +
+      '<label class="field"><span>Passwort</span><input name="password" type="password" autocomplete="' + (signup ? 'new-password' : 'current-password') + '">' +
+      (signup ? '<small>Mindestens 6 Zeichen. Nutze ein Passwort, das du sonst nirgends verwendest.</small>' : '') + '</label>' +
+      '<button class="btn btn-primary btn-lg btn-block" type="submit" id="auth-submit">' + (signup ? 'Profil erstellen' : 'Anmelden') + '</button>' +
+      (signup ? '' : '<button class="btn btn-ghost btn-block" type="button" data-action="auth-reset">Passwort vergessen?</button>') +
+      '</form></section>' +
+      sectionCard('Was bringt ein Profil?', 'info', '<ul class="checks">' +
+        '<li>Eigene Drills, Spielzüge, Trainings und Favoriten auf allen Geräten</li>' +
+        '<li>Inhalte mit dem Team teilen – oder privat behalten</li>' +
+        '<li>Für Trainings an- und abmelden; die App schlägt ein passendes Training vor</li></ul>') +
+      '<p class="hint">' + icon('shield') + 'Das Team sieht deinen Namen, deine Positionen, deine An- und Abmeldungen und was du teilst. Deine E-Mail sieht niemand.</p>' +
+      '<div class="btn-row"><a class="btn btn-ghost" href="#/einstellungen">' + icon('settings') + 'Einstellungen</a></div>';
+    return Object.assign(base, {
+      html,
+      mount(root) {
+        const form = $('#auth-form', root);
+        const mail = form.elements.email;
+        mail.addEventListener('input', () => { authMail = mail.value; });
+        form.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const fd = new FormData(form);
+          const email = str(fd.get('email'), 200);
+          const pw = String(fd.get('password') || '');
+          const errEl = $('#form-error', form);
+          const showErr = (t) => { errEl.textContent = t; errEl.hidden = false; errEl.focus({ preventScroll: true }); };
+          errEl.hidden = true;
+          let name = '';
+          let positions = [];
+          if (signup) {
+            name = str(fd.get('name'), 60);
+            positions = posList(fd.getAll('positions'));
+            if (!name) { showErr('Bitte deinen Namen eingeben – so erkennt dich dein Team.'); return; }
+          }
+          if (!email) { showErr('Bitte die E-Mail-Adresse eingeben.'); return; }
+          if (!pw) { showErr('Bitte das Passwort eingeben.'); return; }
+          const btn = $('#auth-submit', form);
+          btn.disabled = true;
+          // Tastatur schliessen – sonst wartet die Ansicht mit dem Neuaufbau, bis man woanders hintippt
+          if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+          try {
+            if (signup) {
+              pendingProfile = { name, positions };
+              await withTimeout(cloud.driver.auth.signUp(email, pw), 20000);
+              toast('Willkommen, ' + firstName(name) + '!');
+            } else {
+              await withTimeout(cloud.driver.auth.signIn(email, pw), 20000);
+            }
+            authMail = '';
+          } catch (err) {
+            pendingProfile = null;
+            btn.disabled = false;
+            showErr(cloudErrorText(err));
+          }
+        });
+      },
+      on: Object.assign(teamActions(), {
+        'auth-mode': (el) => { authMode = el.getAttribute('data-mode'); refresh(); },
+        'auth-reset': async () => {
+          const email = str(authMail, 200);
+          if (!email) { toast('Bitte zuerst oben deine E-Mail-Adresse eingeben.'); const m = document.querySelector('#auth-form [name="email"]'); if (m) m.focus(); return; }
+          try {
+            await withTimeout(cloud.driver.auth.reset(email), 20000);
+            toast('Falls es ein Profil mit dieser E-Mail gibt, ist jetzt ein Link zum Zurücksetzen unterwegs.', { duration: 6000 });
+          } catch (err) { toast(cloudErrorText(err)); }
+        }
+      })
+    });
+  }
+
+  function viewCompleteProfile(base) {
+    const html = '<section class="card"><h2 class="sec-h">' + icon('user') + 'Profil vervollständigen</h2>' +
+      '<p class="small muted">Angemeldet als ' + esc(cloud.user.email) + '. Wie heisst du?</p>' +
+      '<form class="form" id="cp-form" novalidate><label class="field"><span>Vor- und Nachname</span><input name="name" maxlength="60" autocomplete="name"></label>' +
+      positionChips([]) + '<button class="btn btn-primary btn-block" type="submit">Speichern</button></form></section>' +
+      '<div class="btn-row"><button class="btn btn-ghost" type="button" data-action="auth-logout">' + icon('logout') + 'Abmelden</button></div>';
+    return Object.assign(base, {
+      html,
+      mount(root) {
+        $('#cp-form', root).addEventListener('submit', (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          const name = str(fd.get('name'), 60);
+          if (!name) { e.target.elements.name.focus(); return; }
+          if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+          writeProfile(name, posList(fd.getAll('positions')));
+        });
+      },
+      on: { 'auth-logout': () => doSignOut() }
+    });
+  }
+
+  async function doSignOut() {
+    const ok = await confirmDialog({
+      title: 'Abmelden?',
+      text: 'Deine eigenen Drills, Spielzüge, Trainings und Favoriten bleiben in deinem Profil und werden von diesem Gerät entfernt. Beim nächsten Anmelden sind sie wieder da.',
+      ok: 'Abmelden'
+    });
+    if (!ok) return;
+    pushPrivate();
+    try { await withTimeout(cloud.driver.db.flush(), 6000); }
+    catch (e) {
+      const go2 = await confirmDialog({
+        title: 'Noch nicht alles gespeichert',
+        text: 'Du bist offline – die letzten Änderungen sind noch nicht im Profil angekommen und gehen beim Abmelden verloren. Trotzdem abmelden?',
+        ok: 'Trotzdem abmelden',
+        danger: true
+      });
+      if (!go2) return;
+    }
+    const was = cloud.user;
+    unsubAll(privSubs);
+    unsubAll(teamSubs);
+    cloud.user = null;
+    if (was) clearPrivateData();
+    try { await withTimeout(cloud.driver.auth.signOut(), 8000); } catch (e) { /* trotzdem weiter */ }
+    try { sessionStorage.setItem('cl-toast', 'Abgemeldet'); } catch (e) { /* egal */ }
+    location.replace(appUrl() + '#/profil');
+    location.reload();
+  }
+
+  function deleteAccount() {
+    if (inTeam() && isAdminRole() && cloud.members.filter((m) => m.role === 'admin').length === 1 && cloud.members.length > 1) {
+      toast('Ernenne zuerst eine andere Person zum Admin von „' + cloud.team.name + '“.', { duration: 6000 });
+      return;
+    }
+    openSheet({
+      title: 'Profil löschen',
+      body: '<p class="confirm-text">Dein Profil, deine eigenen Drills, Spielzüge, Trainings und Favoriten werden <b>endgültig gelöscht</b>. Du wirst aus deinen Teams entfernt. Was du mit dem Team geteilt hast, bleibt dort.</p>' +
+        '<label class="field"><span>Zur Bestätigung dein Passwort</span><input id="del-pw" type="password" autocomplete="current-password"></label>',
+      foot: '<button class="btn" type="button" data-sheet-close>Abbrechen</button><button class="btn btn-danger" type="button" data-del-ok>Endgültig löschen</button>',
+      onMount(el) {
+        const btn = el.querySelector('[data-del-ok]');
+        btn.addEventListener('click', async () => {
+          const pw = el.querySelector('#del-pw').value;
+          if (!pw) { el.querySelector('#del-pw').focus(); return; }
+          btn.disabled = true;
+          const db = cloud.driver.db;
+          const u = cloud.user.uid;
+          try {
+            await withTimeout(cloud.driver.auth.reauth(pw), 20000);
+            const p = cloud.profile;
+            for (const tid of (p ? p.teams : [])) {
+              try { await withTimeout(db.del('teams/' + tid + '/members/' + u), 10000); } catch (e) { /* schon weg */ }
+            }
+            const ops = [];
+            Object.keys(PRIV_KINDS).forEach((kind) => { (synced[kind] || new Map()).forEach((j, id) => ops.push({ op: 'delete', path: 'users/' + u + '/' + kind + '/' + id })); });
+            ops.push({ op: 'delete', path: 'users/' + u });
+            for (let i = 0; i < ops.length; i += 400) await withTimeout(db.batch(ops.slice(i, i + 400)));
+            unsubAll(privSubs);
+            unsubAll(teamSubs);
+            cloud.user = null;
+            clearPrivateData();
+            await withTimeout(cloud.driver.auth.deleteUser(), 20000);
+            try { sessionStorage.setItem('cl-toast', 'Profil gelöscht'); } catch (e) { /* egal */ }
+            location.replace(appUrl() + '#/');
+            location.reload();
+          } catch (e) {
+            btn.disabled = false;
+            toast(cloudErrorText(e));
+          }
+        });
+      }
+    });
+  }
+
+  function viewProfile() {
+    const base = { title: 'Profil', docTitle: 'Profil', tab: 'tm-profile', cloudRefresh: true, actions: [{ href: '#/einstellungen', icon: 'settings', label: 'Einstellungen' }] };
+    const st = cloudStateView(base);
+    if (st) return st;
+    if (!cloud.user) return viewAuth(base);
+    if (!cloud.profileLoaded) return Object.assign(base, { html: rulesNotice() + loadingHtml('Profil wird geladen …') });
+    if (!cloud.profile) return viewCompleteProfile(base);
+    const p = cloud.profile;
+    const code = pendingJoinCode();
+    const ownDrills = state.customDrills.filter((d) => !DEFAULT_IDS.has(d.id)).length;
+    const favN = state.favorites.filter((id) => getDrill(id)).length + state.favPlays.filter((id) => getPlay(id)).length;
+    const row = (href, ic, label, sub, n) => '<a class="menu-item" href="' + href + '">' + icon(ic) + '<span>' + esc(label) + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span>' +
+      (n != null ? '<span class="count">' + n + '</span>' : '') + icon('back', 'chev-r') + '</a>';
+    let html = rulesNotice() + '<section class="card profile-head">' + avatar(p.name, 'avatar-lg') + '<div class="profile-id"><h1>' + esc(p.name) + '</h1>' +
+      '<p class="small muted">' + esc(cloud.user.email) + '</p><div class="badges">' + (ppBadges(p.positions) || '<span class="badge badge-soft">Keine Position</span>') + '</div></div>' +
+      '<button class="icon-btn" type="button" data-action="profile-edit" aria-label="Profil bearbeiten" title="Profil bearbeiten">' + icon('edit') + '</button></section>';
+    if (code && !(inTeam() && cloud.team.inviteCode === code)) {
+      html += '<div class="notice">' + icon('users') + '<div><b>Einladung erhalten</b><br>Code ' + esc(fmtCode(code)) + ' – jetzt dem Team beitreten?' +
+        '<div class="btn-row" style="margin-top:10px"><button class="btn btn-primary btn-sm" type="button" data-action="team-join">Beitreten</button>' +
+        '<button class="btn btn-sm" type="button" data-action="join-dismiss">Später</button></div></div></div>';
+    }
+    html += '<div class="section-title"><span>Mein Bereich</span><span class="small">' + icon('eyeOff') + ' privat</span></div>' +
+      '<section class="card menu-card"><div class="menu-list">' +
+      row('#/drills?src=mine', 'drills', 'Meine Drills', 'Selbst erfasst oder angepasst', ownDrills) +
+      row('#/playbook?src=mine', 'book', 'Meine Spielzüge', 'Selbst gezeichnet', state.customPlays.length) +
+      row('#/favoriten', 'star', 'Favoriten', 'Gemerkte Drills und Spielzüge', favN) +
+      row('#/trainings', 'clipboard', 'Meine Trainings', 'Gespeicherte Pläne', state.trainings.length) +
+      '</div></section>';
+    html += '<div class="section-title"><span>Team</span></div>';
+    if (inTeam()) {
+      html += '<section class="card team-card"><div class="team-card-head">' + logo() + '<div><h2>' + esc(cloud.team.name) + '</h2><p class="small muted">' +
+        esc(ROLES[cloud.member.role]) + ' · ' + plural(cloud.members.length, 'Mitglied', 'Mitglieder') + '</p></div></div>' +
+        '<div class="btn-row"><a class="btn" href="#/team">' + icon('calendar') + 'Termine</a><button class="btn" type="button" data-action="team-invite">' + icon('share') + 'Einladen</button></div>' +
+        '<div class="btn-row">' + (p.teams.length > 1 ? '<button class="btn btn-ghost btn-sm" type="button" data-action="team-switch">' + icon('refresh') + 'Team wechseln</button>' : '<button class="btn btn-ghost btn-sm" type="button" data-action="team-switch">' + icon('plus') + 'Weiteres Team</button>') +
+        '<button class="btn btn-ghost btn-sm danger-text" type="button" data-action="team-leave">' + icon('logout') + 'Verlassen</button></div></section>';
+    } else if (cloud.teamId) {
+      html += loadingHtml('Team wird geladen …');
+    } else {
+      html += joinCreateHtml();
+    }
+    html += '<div class="section-title"><span>Konto</span></div><section class="card menu-card"><div class="menu-list">' +
+      row('#/einstellungen', 'settings', 'Einstellungen', 'Teamfarbe, Darstellung, Backup') +
+      '<button class="menu-item" type="button" data-action="auth-logout">' + icon('logout') + '<span>Abmelden</span></button>' +
+      '<button class="menu-item is-danger" type="button" data-action="account-delete">' + icon('trash') + '<span>Profil löschen</span></button>' +
+      '</div></section>' +
+      '<p class="hint">' + icon('shield') + 'Privat bleibt alles in „Mein Bereich“. Das Team sieht deinen Namen, deine Positionen, An- und Abmeldungen und was du teilst.</p>';
+    return Object.assign(base, {
+      title: p.name,
+      html,
+      on: Object.assign(teamActions(), {
+        'profile-edit': openProfileEdit,
+        'auth-logout': () => doSignOut(),
+        'account-delete': deleteAccount
+      })
+    });
+  }
+
+  function viewJoin(query) {
+    const code = cleanCode(query.code);
+    if (code) setPendingJoin(code);
+    go(inTeam() ? '#/profil' : cloud.user ? '#/team' : '#/profil', true);
+    return null;
+  }
+
+  /* ---------- Team-Ansichten ---------- */
+  /** Liefert eine Ansicht, solange (noch) kein Team-Zugang besteht – sonst null. */
+  function teamGuard(base) {
+    const st = cloudStateView(base);
+    if (st) return st;
+    if (!cloud.user) {
+      return Object.assign(base, {
+        html: '<section class="hero">' + FIELD + '<div class="hero-logo">' + logo() + '</div><div class="hero-text"><div class="hero-kicker">Team</div><h2>Gemeinsam planen</h2></div></section>' +
+          sectionCard('Mit Profil kannst du …', 'users', '<ul class="checks"><li>dich für Trainings an- und abmelden</li><li>sehen, wer kommt – und welches Training dazu passt</li>' +
+            '<li>Drills und Spielzüge mit dem Team teilen</li><li>deine Favoriten und Pläne auf allen Geräten nutzen</li></ul>') +
+          '<div class="btn-row"><a class="btn btn-primary btn-lg" href="#/profil" data-action="go-login">' + icon('user') + 'Anmelden oder Profil erstellen</a></div>',
+        on: Object.assign({}, base.on, { 'go-login': () => { authMode = 'login'; go('#/profil'); } })
+      });
+    }
+    if (!cloud.profileLoaded) return Object.assign(base, { html: rulesNotice() + loadingHtml('Profil wird geladen …') });
+    if (!cloud.profile) return Object.assign(base, { html: '<div class="empty"><h3>Fast geschafft</h3><p>Bitte vervollständige zuerst dein Profil.</p><div class="btn-row"><a class="btn btn-primary" href="#/profil">Zum Profil</a></div></div>' });
+    if (!cloud.teamId) {
+      return Object.assign(base, {
+        html: '<div class="empty compact"><div class="empty-icon">' + icon('users') + '</div><h3>Noch in keinem Team</h3><p>Tritt deinem Team bei oder erstelle ein neues.</p></div>' + joinCreateHtml(),
+        on: Object.assign(teamActions(), base.on)
+      });
+    }
+    if (!inTeam()) return Object.assign(base, { html: rulesNotice() + loadingHtml('Team wird geladen …') });
+    return null;
+  }
+
+  function rsvpQuick(ev) {
+    const mine = ev.rsvp[cloud.user.uid];
+    const st = mine ? mine.s : '';
+    const b = (s, ic, label) => '<button type="button" class="rq rq-' + s + (st === s ? ' is-on' : '') + '" data-action="rsvp" data-id="' + ev.id + '" data-s="' + s + '" aria-pressed="' + (st === s) + '" aria-label="' + label + '" title="' + label + '">' + icon(ic) + '</button>';
+    return '<div class="rsvp-quick" role="group" aria-label="An- oder abmelden">' + b('yes', 'check', 'Zusagen') + b('no', 'x', 'Absagen') + '</div>';
+  }
+
+  function eventCard(ev, highlight) {
+    const d = isoToDate(ev.date);
+    const ro = rosterOf(ev);
+    const past = ev.date < todayISO();
+    const resp = ev.responsibleId ? memberName(ev.responsibleId, ev.responsibleName) : '';
+    const mine = ev.rsvp[cloud.user.uid];
+    const mineIsResp = ev.responsibleId === cloud.user.uid;
+    return '<article class="t-card ev-card' + (ev.cancelled ? ' is-cancelled' : '') + (highlight ? ' next-card' : '') + (past ? ' is-past' : '') + '">' +
+      '<div class="t-date"><span><b>' + d.getDate() + '</b><small>' + MON[d.getMonth()] + '</small></span></div>' +
+      '<div class="t-main"><h3><a href="#/termin/' + ev.id + '">' + esc(ev.title) + '</a></h3>' +
+      '<div class="meta"><span>' + WD[d.getDay()] + (ev.time ? ' · ' + ev.time + '–' + evEnd(ev) : '') + '</span>' + (ev.place ? '<span>' + icon('pin') + esc(ev.place) + '</span>' : '') + '</div>' +
+      '<div class="meta">' + (ev.cancelled ? '<span class="badge badge-danger">Abgesagt</span>'
+        : '<span class="att-mini"><b>' + ro.yes.length + '</b> dabei · ' + ro.no.length + ' nicht · ' + ro.open.length + ' offen</span>') +
+      (mineIsResp ? '<span class="badge badge-custom">' + icon('flag') + 'Du leitest</span>' : resp ? '<span>' + icon('flag') + esc(firstName(resp)) + '</span>' : '') +
+      (ev.plan ? '<span>' + icon('clipboard') + 'Plan</span>' : '') + '</div></div>' +
+      (ev.cancelled || past ? (mine ? '<span class="rsvp-state rs-' + mine.s + '">' + icon(mine.s === 'yes' ? 'check' : 'x') + '</span>' : '') : rsvpQuick(ev)) +
+      '</article>';
+  }
+
+  function myResponsibilityNotice(limitDays) {
+    if (!inTeam()) return '';
+    const today = todayISO();
+    const until = addDaysISO(today, limitDays || 21);
+    const ev = cloud.events.find((e) => !e.cancelled && e.responsibleId === cloud.user.uid && e.date >= today && e.date <= until);
+    if (!ev) return '';
+    return '<a class="notice resp-notice" href="#/termin/' + ev.id + '">' + icon('flag') + '<div><b>Du bist verantwortlich: ' + esc(ev.title) + ', ' + esc(fmtDateShort(ev.date)) + (ev.time ? ' · ' + ev.time : '') + '</b><br>' +
+      (ev.plan ? 'Der Plan steht. Antippen zum Ansehen oder Ändern.' : 'Die App hat einen Vorschlag passend zu den Anmeldungen. Antippen und Plan festlegen.') + '</div>' + icon('back', 'chev-r') + '</a>';
+  }
+
+  function viewEvents() {
+    const base = { title: 'Termine', docTitle: 'Termine', tab: 'tm-events', actions: [SETTINGS_ACTION], cloudRefresh: true };
+    const g = teamGuard(base);
+    if (g) return g;
+    const today = todayISO();
+    const up = cloud.events.filter((e) => e.date >= today);
+    const past = cloud.events.filter((e) => e.date < today).reverse();
+    const coach = isCoachRole();
+    let html = rulesNotice() + '<div class="team-strip">' + logo() + '<div><b>' + esc(cloud.team.name) + '</b><small>' + esc(ROLES[cloud.member.role]) + ' · ' + plural(cloud.members.length, 'Mitglied', 'Mitglieder') + '</small></div>' +
+      '<button class="btn btn-sm" type="button" data-action="team-invite">' + icon('share') + 'Einladen</button></div>' + myResponsibilityNotice(14);
+    if (!up.length) {
+      html += '<div class="empty"><div class="empty-icon">' + icon('calendar') + '</div><h3>Keine Termine geplant</h3>' +
+        '<p>' + (coach ? 'Setze das nächste Training an – auf Wunsch gleich für mehrere Wochen.' : 'Sobald ein Coach Trainings ansetzt, meldest du dich hier an oder ab.') + '</p>' +
+        (coach ? '<div class="btn-row"><a class="btn btn-primary" href="#/termin/neu">' + icon('plus') + 'Training ansetzen</a></div>' : '') + '</div>';
+    } else {
+      html += '<div class="section-title"><span>Nächste Termine</span><span>' + up.length + '</span></div><div class="t-list">' + up.map((e, i) => eventCard(e, i === 0)).join('') + '</div>';
+    }
+    if (past.length) {
+      html += '<details class="past-events"><summary>' + icon('clock') + 'Vergangene Termine (' + past.length + ')' + icon('down', 'chev') + '</summary><div class="t-list">' + past.map((e) => eventCard(e)).join('') + '</div></details>';
+    }
+    if (coach) html += '<a class="fab" href="#/termin/neu" aria-label="Training ansetzen" title="Training ansetzen">' + icon('plus') + '</a>';
+    return Object.assign(base, { html, on: teamActions() });
+  }
+
+  function attRow(x, kind, canEdit) {
+    const inner = avatar(x.name) + '<span class="att-name">' + esc(x.name) + (x.uid === cloud.user.uid ? ' <small class="you">(du)</small>' : '') +
+      (x.comment ? '<small>' + esc(x.comment) + '</small>' : '') + '</span><span class="badges">' + ppBadges(x.positions) + '</span>';
+    return '<li class="att-row att-' + kind + '">' + (canEdit
+      ? '<button type="button" class="att-btn" data-action="rsvp-other" data-uid="' + esc(x.uid) + '" aria-label="Antwort von ' + esc(x.name) + ' ändern">' + inner + '</button>'
+      : '<div class="att-static">' + inner + '</div>') + '</li>';
+  }
+  function attGroup(title, kind, list, canEdit) {
+    if (!list.length) return '';
+    return '<div class="att-group"><h3 class="att-h att-h-' + kind + '">' + icon(kind === 'yes' ? 'check' : kind === 'no' ? 'x' : 'clock') + esc(title) + '<span class="count">' + list.length + '</span></h3>' +
+      '<ul class="att-list">' + list.map((x) => attRow(x, kind, canEdit)).join('') + '</ul></div>';
+  }
+
+  function eventText(ev) {
+    const out = ['🥍 ' + cloud.team.name + ' – ' + ev.title + (ev.cancelled ? ' (ABGESAGT)' : ''), evWhen(ev)];
+    if (ev.place) out.push('📍 ' + ev.place);
+    const resp = ev.responsibleId ? memberName(ev.responsibleId, ev.responsibleName) : '';
+    if (resp) out.push('Verantwortlich: ' + resp);
+    if (ev.note) out.push('', ev.note);
+    out.push('', 'Bitte in der App an- oder abmelden: ' + appUrl() + '#/termin/' + ev.id);
+    return out.join('\n');
+  }
+
+  const planView = { expl: false };
+
+  function viewEventDetail(id) {
+    const base = { title: 'Termin', back: '#/team', tab: 'tm-events', cloudRefresh: true };
+    const g = teamGuard(base);
+    if (g) return g;
+    const ev = getEvent(id);
+    if (!ev) return messageView('Termin nicht gefunden', 'Diesen Termin gibt es nicht (mehr), oder er liegt länger zurück.', '#/team');
+    const me = cloud.user.uid;
+    const mine = ev.rsvp[me];
+    const ro = rosterOf(ev);
+    const isResp = ev.responsibleId === me;
+    const coach = isCoachRole();
+    const canPlan = isResp || coach;
+    const past = ev.date < todayISO();
+    const resp = ev.responsibleId ? memberName(ev.responsibleId, ev.responsibleName) : '';
+    let html = '<section class="detail-head ev-head' + (ev.cancelled ? ' is-cancelled' : '') + '"><div class="badges">' +
+      (ev.cancelled ? '<span class="badge badge-danger">Abgesagt</span>' : '') + (past ? '<span class="badge badge-soft">Vergangen</span>' : '') +
+      (isResp ? '<span class="badge badge-custom">' + icon('flag') + 'Du bist verantwortlich</span>' : '') + '</div>' +
+      '<h1>' + esc(ev.title) + '</h1><p class="lead">' + esc(evWhen(ev)) + '</p>' +
+      (ev.place ? '<p class="ev-place">' + icon('pin') + esc(ev.place) + '</p>' : '') +
+      '<div class="facts">' + fact('users', String(ro.yes.length), 'Dabei') + fact('x', String(ro.no.length), 'Nicht dabei') +
+      fact('clock', String(ro.open.length), 'Offen') + fact('flag', resp ? firstName(resp) : 'offen', 'Leitung') + '</div></section>';
+    if (ev.note) html += sectionCard('Info', 'note', '<p>' + nl2br(ev.note) + '</p>', 'notes');
+    if (!ev.cancelled && !past) {
+      const st = mine ? mine.s : '';
+      html += '<section class="card rsvp-card"><h2 class="sec-h">' + icon('users') + 'Bist du dabei?</h2><div class="rsvp-big">' +
+        '<button type="button" class="rsvp-btn rsvp-yes' + (st === 'yes' ? ' is-on' : '') + '" data-action="rsvp" data-id="' + ev.id + '" data-s="yes" aria-pressed="' + (st === 'yes') + '">' + icon('check') + '<span>Dabei</span></button>' +
+        '<button type="button" class="rsvp-btn rsvp-no' + (st === 'no' ? ' is-on' : '') + '" data-action="rsvp" data-id="' + ev.id + '" data-s="no" aria-pressed="' + (st === 'no') + '">' + icon('x') + '<span>Nicht dabei</span></button></div>' +
+        (mine
+          ? '<p class="small muted rsvp-note">' + (mine.c ? '„' + esc(mine.c) + '“ · ' : '') + '<button class="link-btn" type="button" data-action="rsvp-comment">' + (mine.c ? 'Ändern' : mine.s === 'no' ? 'Grund angeben' : 'Kommentar hinzufügen') + '</button>' +
+            ' · <button class="link-btn" type="button" data-action="rsvp-clear">Antwort zurücknehmen</button></p>'
+          : '<p class="small muted rsvp-note">Du hast noch nicht geantwortet.</p>') + '</section>';
+    }
+    // Anmeldungen
+    html += '<section class="card att-card"><h2 class="sec-h">' + icon('list') + 'Anmeldungen</h2>' +
+      (ro.yes.length ? '<p class="att-tally">' + esc(tallyText(ro.yes)) + '</p>' : '') +
+      attGroup('Dabei', 'yes', ro.yes, coach) + attGroup('Nicht dabei', 'no', ro.no, coach) + attGroup('Noch offen', 'open', ro.open, coach) +
+      (coach ? '<p class="hint">' + icon('edit') + 'Als Coach kannst du Antworten für andere eintragen – Name antippen.</p>' : '') + '</section>';
+    // Trainingsplan
+    let sug = null;
+    if (!ev.cancelled) {
+      if (ev.plan) {
+        const items = ev.plan.items;
+        html += '<section class="card plan-card"><div class="plan-head"><div><div class="eyebrow">Trainingsplan</div><h2>' + esc(ev.plan.title || ev.title) + '</h2>' +
+          '<div class="meta"><span>' + icon('clock') + fmtMin(planTotal(items)) + '</span><span>' + icon('list') + plural(countDrills(items), 'Drill', 'Drills') + '</span>' + focusBadge(ev.plan.focus) +
+          (ev.planBy ? '<span>von ' + esc(firstName(ev.planBy)) + '</span>' : '') + '</div></div></div>' + mixHtml(items) +
+          '<div class="btn-row"><button class="btn btn-primary" type="button" data-action="plan-live">' + icon('play') + 'Live starten</button>' +
+          '<button class="btn" type="button" data-action="plan-copy">' + icon('copy') + 'In meine Trainings</button></div>' +
+          (canPlan ? '<div class="btn-row"><button class="btn btn-ghost btn-sm" type="button" data-action="plan-pick">' + icon('clipboard') + 'Anderes Training</button>' +
+            '<button class="btn btn-ghost btn-sm danger-text" type="button" data-action="plan-clear">' + icon('trash') + 'Plan entfernen</button></div>' : '') + '</section>' +
+          '<div class="section-title"><span>Ablauf</span><label class="mini-switch"><input type="checkbox" id="expl-toggle"' + (planView.expl ? ' checked' : '') + '>Erklärungen</label></div>' +
+          '<div id="t-timeline" class="' + (planView.expl ? 'show-expl' : '') + '">' + timelineHtml(items, { time: ev.time, expl: true }) + '</div>';
+      } else {
+        sug = eventSuggestion(ev);
+        const r = sug.result;
+        html += '<section class="card plan-card is-suggestion ' + FOCUS_INFO[sug.info.focus].cls + '"><div class="plan-head"><div><div class="eyebrow">' + icon('dice') + 'Vorschlag der App</div>' +
+          '<h2>Fokus ' + esc(FOCUS_INFO[r.focus].label) + '</h2></div>' +
+          '<button class="btn btn-sm" type="button" data-action="sug-roll">' + icon('dice') + 'Neu</button></div>' +
+          '<p class="small">' + esc(sug.info.reason) + '</p>' +
+          (ro.yes.length ? '<p class="small muted">Zusagen: ' + esc(tallyText(ro.yes)) + '</p>' : '') +
+          '<div class="meta"><span>' + icon('clock') + fmtMin(planTotal(r.items)) + '</span><span>' + icon('list') + plural(countDrills(r.items), 'Drill', 'Drills') + '</span></div>' +
+          r.warnings.map((w) => '<div class="notice warn">' + icon('warn') + '<div>' + esc(w) + '</div></div>').join('') +
+          mixHtml(r.items) +
+          (canPlan
+            ? '<div class="btn-row"><button class="btn btn-primary" type="button" data-action="sug-adopt">' + icon('check') + 'Als Plan festlegen</button>' +
+              '<button class="btn" type="button" data-action="sug-builder">' + icon('edit') + 'Anpassen</button></div>' +
+              '<div class="btn-row"><button class="btn btn-ghost btn-sm" type="button" data-action="plan-pick">' + icon('clipboard') + 'Eigenes Training wählen</button></div>'
+            : '<p class="hint">' + icon('info') + (resp ? esc(firstName(resp)) + ' legt' : 'Die verantwortliche Person legt') + ' den Plan fest. Bis dahin siehst du hier den Vorschlag.</p>') +
+          '</section>' +
+          '<div class="section-title"><span>Ablauf (Vorschlag)</span><label class="mini-switch"><input type="checkbox" id="expl-toggle"' + (planView.expl ? ' checked' : '') + '>Erklärungen</label></div>' +
+          '<div id="t-timeline" class="' + (planView.expl ? 'show-expl' : '') + '">' + timelineHtml(r.items, { time: ev.time, expl: true }) + '</div>';
+      }
+    }
+
+    function openMenu() {
+      const items = [menuItem('ev-share', 'share', 'Termin teilen', 'Als Text, z. B. für den WhatsApp-Chat')];
+      if (coach) {
+        items.push(menuItem('ev-edit', 'edit', 'Bearbeiten', 'Datum, Zeit, Ort, Verantwortliche/r'));
+        items.push(ev.cancelled ? menuItem('ev-uncancel', 'refresh', 'Wieder ansetzen') : menuItem('ev-cancel', 'x', 'Training absagen', 'Bleibt sichtbar, mit Hinweis „Abgesagt“'));
+        items.push(menuItem('ev-delete', 'trash', 'Löschen', '', true));
+      }
+      openSheet({ title: ev.title + ' · ' + fmtDateShort(ev.date), body: '<div class="menu-list">' + items.join('') + '</div>' });
+    }
+    function pickTraining() {
+      const ts = state.trainings.filter((t) => t.items.length && t.id !== 'ev-' + ev.id).sort((a, b) => b.updatedAt - a.updatedAt);
+      openSheet({
+        title: 'Training als Plan wählen',
+        tall: true,
+        body: ts.length
+          ? '<p class="small muted">Aus „Meine Trainings“. Tipp: Im Baustein-Modus zusammenstellen, speichern und hier auswählen.</p><div class="menu-list">' +
+            ts.map((t) => '<button class="menu-item" type="button" data-pick-t="' + t.id + '">' + icon('clipboard') + '<span>' + esc(t.title) +
+              '<small>' + esc([t.date ? fmtDateShort(t.date) : '', fmtMin(planTotal(t.items)), plural(countDrills(t.items), 'Drill', 'Drills')].filter(Boolean).join(' · ')) + '</small></span></button>').join('') + '</div>'
+          : '<div class="empty compact"><p>Du hast noch keine gespeicherten Trainings. Stelle eins im Baustein-Modus zusammen oder würfle eins.</p><div class="btn-row"><a class="btn" href="#/baustein">' + icon('blocks') + 'Baustein-Modus</a></div></div>',
+        onMount(el) {
+          el.addEventListener('click', (e) => {
+            const b = e.target.closest('[data-pick-t]');
+            if (!b) return;
+            const t = getTraining(b.getAttribute('data-pick-t'));
+            if (!t) return;
+            closeSheet(() => {
+              setEventPlan(ev, makeEventPlan(t.title, t.focus, t.targetDuration || ev.duration, t.items));
+              toast('Plan festgelegt – alle im Team sehen ihn jetzt.');
+            });
+          });
+        }
+      });
+    }
+
+    return Object.assign(base, {
+      title: ev.title,
+      subtitle: fmtDateShort(ev.date) + (ev.time ? ' · ' + ev.time : ''),
+      docTitle: ev.title + ' ' + fmtDateShort(ev.date),
+      actions: [{ action: 'ev-menu', icon: 'more', label: 'Weitere Aktionen' }],
+      html,
+      mount(root) {
+        const cb = $('#expl-toggle', root);
+        if (cb) cb.addEventListener('change', () => { planView.expl = cb.checked; $('#t-timeline', root).classList.toggle('show-expl', cb.checked); });
+      },
+      on: {
+        'ev-menu': openMenu,
+        'ev-share': () => shareText(ev.title, eventText(ev)),
+        'ev-edit': () => go('#/termin/' + ev.id + '/bearbeiten'),
+        'ev-cancel': async () => {
+          const ok = await confirmDialog({ title: 'Training absagen?', text: 'Der Termin bleibt sichtbar und ist als „Abgesagt“ markiert. Tipp: Danach über „Termin teilen“ im Team-Chat Bescheid geben.', ok: 'Absagen', danger: true });
+          if (ok) cloud.driver.db.update(teamPath('events/' + ev.id), { cancelled: true, updatedAt: Date.now() }).catch(writeError);
+        },
+        'ev-uncancel': () => cloud.driver.db.update(teamPath('events/' + ev.id), { cancelled: false, updatedAt: Date.now() }).catch(writeError),
+        'ev-delete': async () => {
+          const ok = await confirmDialog({ title: 'Termin löschen?', text: '„' + ev.title + '“ am ' + fmtDateShort(ev.date) + ' wird mit allen An- und Abmeldungen gelöscht.', ok: 'Löschen', danger: true });
+          if (!ok) return;
+          cloud.driver.db.del(teamPath('events/' + ev.id)).catch(writeError);
+          toast('Termin gelöscht');
+          goBack('#/team');
+        },
+        'rsvp-comment': () => openRsvpComment(ev.id),
+        'rsvp-clear': () => setRsvp(ev.id, '', null, cloud.user.uid),
+        'rsvp-other': (el) => {
+          const u = el.getAttribute('data-uid');
+          const m = memberById(u);
+          const cur = ev.rsvp[u];
+          openSheet({
+            title: (m ? m.name : 'Mitglied') + ' · ' + fmtDateShort(ev.date),
+            body: '<div class="menu-list">' +
+              '<button class="menu-item" type="button" data-set-s="yes">' + icon('check') + '<span>Dabei' + (cur && cur.s === 'yes' ? '<small>Aktuelle Antwort</small>' : '') + '</span></button>' +
+              '<button class="menu-item" type="button" data-set-s="no">' + icon('x') + '<span>Nicht dabei' + (cur && cur.s === 'no' ? '<small>Aktuelle Antwort</small>' : '') + '</span></button>' +
+              '<button class="menu-item" type="button" data-set-s="">' + icon('clock') + '<span>Offen (keine Antwort)' + (!cur ? '<small>Aktuell</small>' : '') + '</span></button></div>',
+            onMount(sh) {
+              sh.addEventListener('click', (e) => {
+                const b = e.target.closest('[data-set-s]');
+                if (!b) return;
+                const s = b.getAttribute('data-set-s');
+                closeSheet(() => setRsvp(ev.id, s, cur && cur.s === s ? cur.c : '', u));
+              });
+            }
+          });
+        },
+        'sug-roll': () => { suggestRolls[ev.id] = (suggestRolls[ev.id] || 0) + 1; refresh(); },
+        'sug-adopt': () => {
+          if (!sug) return;
+          setEventPlan(ev, makeEventPlan(ev.title, sug.result.focus, ev.duration, sug.result.items));
+          toast('Plan festgelegt – alle im Team sehen ihn jetzt.');
+        },
+        'sug-builder': async () => {
+          if (!sug) return;
+          if (state.draft && state.draft.items.length) {
+            const ok = await confirmDialog({ title: 'Entwurf ersetzen?', text: 'Im Baustein-Modus liegt schon ein Entwurf. Durch diesen Vorschlag ersetzen?', ok: 'Ersetzen', danger: true });
+            if (!ok) return;
+          }
+          state.draft = normalizeDraft({
+            title: ev.title + ' ' + fmtDateShort(ev.date), date: ev.date, time: ev.time, targetDuration: ev.duration,
+            focus: sug.result.focus, source: 'zufall', items: cloneItems(sug.result.items)
+          });
+          save();
+          toast('Nach dem Speichern hier unter „Eigenes Training wählen“ als Plan festlegen.', { duration: 7000 });
+          go('#/baustein');
+        },
+        'plan-pick': pickTraining,
+        'plan-clear': async () => {
+          const ok = await confirmDialog({ title: 'Plan entfernen?', text: 'Danach zeigt die App wieder ihren Vorschlag passend zu den Anmeldungen.', ok: 'Entfernen', danger: true });
+          if (ok) setEventPlan(ev, null);
+        },
+        'plan-copy': () => {
+          const t = eventToTraining(ev);
+          if (t) toast('In „Meine Trainings“ gespeichert', { action: 'Öffnen', onAction: () => go('#/trainings/' + t.id) });
+        },
+        'plan-live': () => {
+          const t = eventToTraining(ev);
+          if (t) startLive(t.id);
+        }
+      }
+    });
+  }
+
+  function viewEventForm(id) {
+    const base = { title: id ? 'Termin bearbeiten' : 'Training ansetzen', back: id ? '#/termin/' + id : '#/team', tab: 'tm-events' };
+    const g = teamGuard(base);
+    if (g) return g;
+    if (!isCoachRole()) return messageView('Nur für Coaches', 'Termine ansetzen und bearbeiten können Coaches und Admins.', '#/team');
+    const ev = id ? getEvent(id) : null;
+    if (id && !ev) return messageView('Termin nicht gefunden', 'Diesen Termin gibt es nicht (mehr).', '#/team');
+    const last = cloud.events.slice().sort((a, b) => a.createdAt - b.createdAt).pop();
+    const d = ev || {
+      title: (last && last.title) || 'Training', date: todayISO(), time: (last && last.time) || state.settings.lastStartTime || '19:00',
+      duration: (last && last.duration) || state.settings.defaultDuration || 90, place: (last && last.place) || '', note: '', responsibleId: ''
+    };
+    const opt = (val, label, cur) => '<option value="' + esc(val) + '"' + (val === cur ? ' selected' : '') + '>' + esc(label) + '</option>';
+    const html = '<form class="form" id="ev-form" novalidate><div class="form-error" id="form-error" role="alert" tabindex="-1" hidden></div>' +
+      '<section class="form-group">' +
+      '<label class="field"><span>Titel</span><input name="title" maxlength="120" autocomplete="off" value="' + esc(d.title) + '"></label>' +
+      '<div class="grid-2"><label class="field"><span>Datum *</span><input name="date" type="date" value="' + esc(d.date) + '"></label>' +
+      '<label class="field"><span>Beginn</span><input name="time" type="time" value="' + esc(d.time) + '"></label></div>' +
+      '<div class="grid-2"><label class="field"><span>Dauer (Min.)</span><input name="duration" type="number" inputmode="numeric" min="15" max="300" value="' + d.duration + '"></label>' +
+      '<label class="field"><span>Ort</span><input name="place" maxlength="120" autocomplete="off" placeholder="z. B. Sportplatz oder Halle" value="' + esc(d.place) + '"></label></div>' +
+      '<label class="field"><span>Verantwortlich fürs Training</span><select name="responsible">' + opt('', 'Noch offen', d.responsibleId) +
+      cloud.members.map((m) => opt(m.uid, m.name + (m.role !== 'player' ? ' (' + ROLES[m.role] + ')' : ''), d.responsibleId)).join('') + '</select>' +
+      '<small>Diese Person sieht den Trainingsvorschlag und legt den Plan fest.</small></label>' +
+      '<label class="field"><span>Info fürs Team</span><textarea name="note" rows="3" maxlength="1000" placeholder="z. B. Bitte Helm und Handschuhe mitnehmen">' + esc(d.note) + '</textarea></label>' +
+      (ev ? '' : '<label class="field"><span>Wiederholen</span><select name="repeat">' + opt('1', 'Nur dieses Datum', '1') +
+        [4, 8, 12, 16, 20, 26].map((n) => opt(String(n), 'Jede Woche – ' + n + ' Termine', '')).join('') + '</select></label>') +
+      '</section><div class="form-actions"><button class="btn" type="button" data-action="nav-back" data-fallback="' + esc(base.back) + '">Abbrechen</button>' +
+      '<button class="btn btn-primary" type="submit">' + icon('check') + (ev ? 'Speichern' : 'Ansetzen') + '</button></div></form>';
+    return Object.assign(base, {
+      html,
+      mount(root) {
+        const form = $('#ev-form', root);
+        form.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const fd = new FormData(form);
+          const date = String(fd.get('date') || '');
+          const errEl = $('#form-error', form);
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { errEl.textContent = 'Bitte ein Datum wählen.'; errEl.hidden = false; errEl.focus(); return; }
+          const respId = String(fd.get('responsible') || '');
+          const data = {
+            title: str(fd.get('title'), 120) || 'Training',
+            date,
+            time: /^\d{1,2}:\d{2}$/.test(fd.get('time') || '') ? fd.get('time') : '',
+            duration: clampInt(fd.get('duration'), 15, 300, 90),
+            place: str(fd.get('place'), 120),
+            note: str(fd.get('note'), 1000),
+            responsibleId: memberById(respId) ? respId : '',
+            responsibleName: memberById(respId) ? memberById(respId).name : '',
+            updatedAt: Date.now()
+          };
+          const db = cloud.driver.db;
+          if (ev) {
+            db.update(teamPath('events/' + ev.id), data).catch(writeError);
+            toast('Termin gespeichert');
+            afterSaveNavigate('#/termin/' + ev.id);
+            return;
+          }
+          const n = clampInt(fd.get('repeat'), 1, 26, 1);
+          const now = Date.now();
+          const ops = [];
+          let firstId = '';
+          for (let i = 0; i < n; i++) {
+            const eid = 'e' + uid();
+            if (!firstId) firstId = eid;
+            ops.push({ op: 'set', path: teamPath('events/' + eid), data: Object.assign({}, data, {
+              date: addDaysISO(date, 7 * i), cancelled: false, planJson: '', planBy: '', rsvp: {}, createdBy: cloud.user.uid, createdAt: now + i
+            }) });
+          }
+          db.batch(ops).catch(writeError);
+          toast(n > 1 ? n + ' Termine angesetzt' : 'Training angesetzt');
+          go(n > 1 ? '#/team' : '#/termin/' + firstId, true);
+        });
+      }
+    });
+  }
+
+  function viewMembers() {
+    const base = { title: 'Mitglieder', docTitle: 'Mitglieder', tab: 'tm-members', actions: [SETTINGS_ACTION], cloudRefresh: true };
+    const g = teamGuard(base);
+    if (g) return g;
+    const ms = cloud.members;
+    const admin = isAdminRole();
+    const order = { admin: 0, coach: 1, player: 2 };
+    const sorted = ms.slice().sort((a, b) => order[a.role] - order[b.role] || byName(a, b));
+    const html = '<section class="card team-card"><div class="team-card-head">' + logo() + '<div><h2>' + esc(cloud.team.name) + '</h2>' +
+      '<p class="small muted">' + plural(ms.length, 'Mitglied', 'Mitglieder') + (ms.length ? ' · ' + esc(tallyText(ms)) : '') + '</p></div></div>' +
+      '<div class="btn-row"><button class="btn btn-primary" type="button" data-action="team-invite">' + icon('share') + 'Mitglieder einladen</button>' +
+      (admin ? '<button class="btn" type="button" data-action="team-rename">' + icon('edit') + 'Umbenennen</button>' : '') + '</div></section>' +
+      '<section class="card"><ul class="att-list member-list">' + sorted.map((m) => {
+        const inner = avatar(m.name) + '<span class="att-name">' + esc(m.name) + (m.uid === cloud.user.uid ? ' <small class="you">(du)</small>' : '') + '</span>' +
+          '<span class="badges">' + (m.role !== 'player' ? '<span class="badge badge-custom">' + esc(ROLES[m.role]) + '</span>' : '') + ppBadges(m.positions) + '</span>';
+        return '<li class="att-row">' + (admin ? '<button type="button" class="att-btn" data-action="member-menu" data-uid="' + esc(m.uid) + '" aria-label="' + esc(m.name) + ' verwalten">' + inner + '</button>' : '<div class="att-static">' + inner + '</div>') + '</li>';
+      }).join('') + '</ul></section>' +
+      '<p class="hint">' + icon('info') + (admin ? 'Als Admin tippst du auf eine Person, um sie zum Coach zu machen oder zu entfernen.' : 'Rollen vergeben die Admins des Teams.') + '</p>';
+    return Object.assign(base, {
+      html,
+      on: Object.assign(teamActions(), {
+        'team-rename': () => openSheet({
+          title: 'Team umbenennen',
+          body: '<label class="field"><span>Name</span><input id="tn" maxlength="60" value="' + esc(cloud.team.name) + '"></label>',
+          foot: '<button class="btn" type="button" data-sheet-close>Abbrechen</button><button class="btn btn-primary" type="button" data-tn-ok>Speichern</button>',
+          onMount(el) {
+            el.querySelector('[data-tn-ok]').addEventListener('click', () => {
+              const name = str(el.querySelector('#tn').value, 60);
+              if (!name) return;
+              cloud.driver.db.update(teamPath(), { name }).catch(writeError);
+              closeSheet(() => toast('Gespeichert'));
+            });
+          }
+        }),
+        'member-menu': (el) => {
+          const m = memberById(el.getAttribute('data-uid'));
+          if (!m) return;
+          const admins = ms.filter((x) => x.role === 'admin').length;
+          const lastAdmin = m.role === 'admin' && admins === 1;
+          openSheet({
+            title: m.name,
+            body: '<p class="small muted">Rolle im Team</p><div class="menu-list">' + ['player', 'coach', 'admin'].map((r) => '<button class="menu-item" type="button" data-role="' + r + '"' + (lastAdmin && r !== 'admin' ? ' disabled' : '') + '>' +
+              icon(m.role === r ? 'check' : r === 'player' ? 'user' : r === 'coach' ? 'clipboard' : 'shield') + '<span>' + esc(ROLES[r]) +
+              '<small>' + (r === 'player' ? 'An-/Abmelden, Inhalte teilen' : r === 'coach' ? 'Zusätzlich Termine ansetzen und Team-Inhalte verwalten' : 'Zusätzlich Rollen vergeben und Mitglieder entfernen') + '</small></span></button>').join('') +
+              (m.uid !== cloud.user.uid ? '<button class="menu-item is-danger" type="button" data-remove>' + icon('trash') + '<span>Aus dem Team entfernen</span></button>' : '') + '</div>' +
+              (lastAdmin ? '<p class="small muted">Das Team braucht mindestens einen Admin.</p>' : ''),
+            onMount(sh) {
+              sh.addEventListener('click', async (e) => {
+                const rb = e.target.closest('[data-role]');
+                if (rb && !rb.disabled) {
+                  const r = rb.getAttribute('data-role');
+                  closeSheet(() => {
+                    if (r === m.role) return;
+                    cloud.driver.db.update(teamPath('members/' + m.uid), { role: r }).catch(writeError);
+                    toast(m.name + ' ist jetzt ' + ROLES[r]);
+                  });
+                  return;
+                }
+                if (e.target.closest('[data-remove]')) {
+                  closeSheet(async () => {
+                    const ok = await confirmDialog({ title: 'Aus dem Team entfernen?', text: m.name + ' sieht danach keine Termine und Team-Inhalte mehr. Mit einem Einladungscode kann die Person wieder beitreten.', ok: 'Entfernen', danger: true });
+                    if (ok) cloud.driver.db.del(teamPath('members/' + m.uid)).catch(writeError);
+                  });
+                }
+              });
+            }
+          });
+        }
+      })
+    });
+  }
+
+  function viewTeamContent() {
+    const base = { title: 'Geteilt', docTitle: 'Geteilt im Team', tab: 'tm-content', actions: [SETTINGS_ACTION], cloudRefresh: true };
+    const g = teamGuard(base);
+    if (g) return g;
+    const drills = teamData.drills.map((d) => getDrill(d.id)).filter(Boolean).sort((a, b) => (b.sharedAt || 0) - (a.sharedAt || 0));
+    const plays = teamData.plays.map((p) => getPlay(p.id)).filter(Boolean);
+    let html = '<div class="team-strip">' + logo() + '<div><b>Geteilt in „' + esc(cloud.team.name) + '“</b><small>Für alle Mitglieder sichtbar</small></div></div>';
+    if (!drills.length && !plays.length) {
+      html += '<div class="empty"><div class="empty-icon">' + icon('share') + '</div><h3>Noch nichts geteilt</h3>' +
+        '<p>Eigene Drills und Spielzüge teilst du über das Menü (⋯) in der Detailansicht → „Mit Team teilen“. Privat bleibt, was du nicht teilst.</p>' +
+        '<div class="btn-row"><a class="btn" href="#/drills/neu">' + icon('plus') + 'Drill erfassen</a><a class="btn" href="#/spielzug/neu">' + icon('plus') + 'Spielzug zeichnen</a></div></div>';
+    }
+    if (drills.length) html += '<div class="section-title"><span>Drills</span><span>' + drills.length + '</span></div><div class="drill-list">' + drills.map(drillCard).join('') + '</div>';
+    if (plays.length) html += '<div class="section-title"><span>Spielzüge</span><span>' + plays.length + '</span></div><div class="play-list">' + plays.map(playCard).join('') + '</div>';
+    return Object.assign(base, { html, on: teamActions() });
+  }
+
+  function viewFavorites() {
+    const drills = state.favorites.map(getDrill).filter(Boolean).sort(byCatName);
+    const plays = state.favPlays.map(getPlay).filter(Boolean).sort(byName);
+    let html = '';
+    if (!drills.length && !plays.length) {
+      html = '<div class="empty"><div class="empty-icon">' + icon('star') + '</div><h3>Noch keine Favoriten</h3>' +
+        '<p>Tippe bei einem Drill oder Spielzug auf den Stern, um ihn hier zu sammeln. Favoriten kommen auch im Zufalls-Training öfter vor.</p>' +
+        '<div class="btn-row"><a class="btn" href="#/drills">' + icon('drills') + 'Drills</a><a class="btn" href="#/playbook">' + icon('book') + 'Playbook</a></div></div>';
+    }
+    if (drills.length) html += '<div class="section-title"><span>Drills</span><span>' + drills.length + '</span></div><div class="drill-list">' + drills.map(drillCard).join('') + '</div>';
+    if (plays.length) html += '<div class="section-title"><span>Spielzüge</span><span>' + plays.length + '</span></div><div class="play-list">' + plays.map(playCard).join('') + '</div>';
+    return {
+      title: 'Favoriten',
+      subtitle: cloud.user ? 'In deinem Profil gespeichert' : 'Auf diesem Gerät',
+      back: '#/profil',
+      tab: 'tm-profile',
+      cloudRefresh: true,
+      html,
+      onFavChange() { refresh(); }
     };
   }
 
@@ -3576,6 +5444,11 @@
     window.addEventListener('pagehide', () => save());
     render();
     registerSW();
+    startCloud();
+    try {
+      const t = sessionStorage.getItem('cl-toast');
+      if (t) { sessionStorage.removeItem('cl-toast'); setTimeout(() => toast(t), 300); }
+    } catch (e) { /* egal */ }
   }
 
   init();

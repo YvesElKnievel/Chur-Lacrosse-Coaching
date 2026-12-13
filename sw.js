@@ -4,7 +4,7 @@
  * Dateien kommen sofort aus dem Cache und werden im Hintergrund aktualisiert.
  * Nach einem Update auf GitHub zeigt die App beim nächsten Start „Neue Version verfügbar“.
  */
-const CACHE = 'cl-trainer-v4';
+const CACHE = 'cl-trainer-v5';
 const ASSETS = [
   './',
   './index.html',
@@ -13,6 +13,8 @@ const ASSETS = [
   './js/generator.js',
   './js/board.js',
   './js/plays.js',
+  './js/firebase-config.js',
+  './js/cloud.js',
   './js/app.js',
   './manifest.webmanifest',
   './icons/icon.svg',
@@ -73,9 +75,21 @@ async function staleWhileRevalidate(event) {
   return Response.error();
 }
 
+// Firebase-Bibliothek (feste Version) einmal laden und danach aus dem Cache – damit Login & Team auch offline starten
+const FIREBASE_LIB = 'https://www.gstatic.com/firebasejs/';
+async function cacheFirst(req) {
+  const cache = await caches.open(CACHE);
+  const hit = await cache.match(req);
+  if (hit) return hit;
+  const res = await fetch(req);
+  if (res && res.ok) await cache.put(req, res.clone());
+  return res;
+}
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
-  if (new URL(req.url).origin !== self.location.origin) return; // YouTube & Co. nicht anfassen
+  if (req.url.indexOf(FIREBASE_LIB) === 0) { event.respondWith(cacheFirst(req)); return; }
+  if (new URL(req.url).origin !== self.location.origin) return; // YouTube, Firebase-Daten & Co. nicht anfassen
   event.respondWith(staleWhileRevalidate(event));
 });
