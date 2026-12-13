@@ -38,6 +38,7 @@ export function createDemoDriver() {
   };
 
   /* ---------- Sicherheitsregeln (vereinfachte Kopie von firestore.rules) ---------- */
+  const approved = (docs) => !!(current && docs['approvals/' + current] && docs['approvals/' + current].approved === true);
   function rulesFor(docs) {
     const getD = (p) => (docs[p] ? docs[p] : null);
     const memberOf = (t) => current && getD('teams/' + t + '/members/' + current);
@@ -58,6 +59,8 @@ export function createDemoDriver() {
     const s = path.split('/');
     const R = rulesFor(store.docs);
     if (s[0] === 'users') return s[1] === current;
+    if (s[0] === 'approvals') return s[1] === current;
+    if (!approved(store.docs)) return s[0] === 'teams' && s[2] === 'members' && s[3] === current && s.length === 4;
     if (s[0] === 'invites') return s.length === 2; // nur gezielt
     if (s[0] === 'teams') return R.isMember(s[1]) || (s[2] === 'members' && s[3] === current && s.length === 4);
     return false;
@@ -73,7 +76,9 @@ export function createDemoDriver() {
     const isAdmin = (t) => A.isMember(t) && A.role(t) === 'admin';
     const del = after === null;
     const create = before === null;
-    if (s[0] === 'users') return s[1] === uid && (s.length === 2 || ['drills', 'plays', 'trainings'].indexOf(s[2]) >= 0);
+    if (s[0] === 'users') return s[1] === uid && (s.length === 2 || (approved(pre) && ['drills', 'plays', 'trainings'].indexOf(s[2]) >= 0));
+    if (s[0] === 'approvals') return s[1] === uid && (del || (create && after.approved === false && after.email === (userObj() || {}).email));
+    if (!approved(pre)) return false;
     if (s[0] === 'invites') {
       if (del) return isCoach(before.teamId);
       if (!create) return false;
@@ -176,6 +181,9 @@ export function createDemoDriver() {
           }
         }
         store.docs = post;
+        if (localStorage.getItem('cl-demo-approval') !== 'manual') {
+          Object.keys(store.docs).filter((p) => p.indexOf('approvals/') === 0).forEach((p) => { store.docs[p] = Object.assign({}, store.docs[p], { approved: true }); });
+        }
         persist();
         resolve();
         notify();

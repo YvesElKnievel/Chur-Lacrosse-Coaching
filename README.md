@@ -93,6 +93,15 @@ Nach dem Hochladen erscheint in der App unter **Team** bzw. **Profil** die Anmel
 
 > **Ist das sicher?** Die Werte in `firebase-config.js` sind keine Passwörter. Sie sagen der App nur, welches Firebase-Projekt sie benutzt, und dürfen öffentlich sein. Geschützt werden die Daten durch die Regeln aus Schritt 5. GitHub meldet den `apiKey` eventuell als «Secret» – diese Meldung kann man schliessen. Wer will, schränkt den Schlüssel in der Google Cloud Console unter «APIs & Dienste → Anmeldedaten» auf die Website der App ein.
 
+### Freigabe neuer Profile
+
+Neue Profile sind gesperrt, bis die Admin-Person sie bestätigt. Die Sperre steckt in `firestore.rules`.
+
+1. Auf [script.google.com](https://script.google.com) mit dem Konto, dem das Firebase-Projekt gehört, ein Projekt anlegen.
+2. Inhalt von [`admin/freigabe.gs`](admin/freigabe.gs) und [`admin/appsscript.json`](admin/appsscript.json) einfügen (Projekteinstellungen → «Manifestdatei anzeigen»).
+3. **Bereitstellen → Neue Bereitstellung → Web-App** (Ausführen als: ich, Zugriff: nur ich). Die URL bei `WEBAPP_URL` eintragen.
+4. Die Funktion `setup` einmal ausführen und den Zugriff erlauben.
+
 ### So startet das Team
 
 1. Der Coach erstellt unter **Profil** ein Profil und tippt auf **«Team erstellen»**. Er ist dann Admin.

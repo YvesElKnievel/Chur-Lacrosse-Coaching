@@ -4,6 +4,8 @@ rules_version = '2';
 // In der Firebase-Konsole unter Firestore Database → Regeln einfügen und „Veröffentlichen“.
 //
 // Wer darf was?
+// - Neue Profile: erst nach Freigabe (approvals/{uid}.approved) aktiv. Freigeben kann nur die
+//   Admin-Person über das Mail-Script (admin/freigabe.gs) oder die Firebase-Konsole.
 //  - Privater Bereich (users/{uid}): nur die Person selbst.
 //  - Team (teams/{teamId}): nur Mitglieder. Beitreten nur mit gültigem Einladungscode.
 //  - Termine: Coaches/Admins planen; die verantwortliche Person setzt den Trainingsplan;
@@ -14,8 +16,11 @@ service cloud.firestore {
 
     function signedIn() { return request.auth != null; }
     function isUser(uid) { return signedIn() && request.auth.uid == uid; }
+    function approved() {
+      return signedIn() && get(/databases/$(database)/documents/approvals/$(request.auth.uid)).data.approved == true;
+    }
     function memberPath(t) { return /databases/$(database)/documents/teams/$(t)/members/$(request.auth.uid); }
-    function isMember(t) { return signedIn() && exists(memberPath(t)); }
+    function isMember(t) { return approved() && exists(memberPath(t)); }
     function myRole(t) { return get(memberPath(t)).data.role; }
     function isCoach(t) { return isMember(t) && myRole(t) in ['admin', 'coach']; }
     function isAdmin(t) { return isMember(t) && myRole(t) == 'admin'; }
@@ -28,14 +33,27 @@ service cloud.firestore {
     match /users/{uid} {
       allow read, write: if isUser(uid);
       match /{coll}/{id} {
-        allow read, write: if isUser(uid) && coll in ['drills', 'plays', 'trainings'];
+        allow read: if isUser(uid) && coll in ['drills', 'plays', 'trainings'];
+        allow write: if isUser(uid) && approved() && coll in ['drills', 'plays', 'trainings'];
       }
+    }
+
+    // ---------- Freigabe neuer Profile ----------
+    // Die App darf nur eine offene Anfrage anlegen. „approved“ kann kein Profil selbst setzen.
+    match /approvals/{uid} {
+      allow get: if isUser(uid);
+      allow create: if isUser(uid)
+        && request.resource.data.keys().hasOnly(['approved', 'email', 'name', 'requestedAt'])
+        && request.resource.data.approved == false
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.name is string && request.resource.data.name.size() <= 60;
+      allow delete: if isUser(uid);
     }
 
     // ---------- Einladungscodes (nur gezielt abrufbar, nicht auflistbar) ----------
     match /invites/{code} {
-      allow get: if signedIn();
-      allow create: if signedIn()
+      allow get: if approved();
+      allow create: if approved()
         && getAfter(/databases/$(database)/documents/teams/$(request.resource.data.teamId)/members/$(request.auth.uid)).data.role in ['admin', 'coach'];
       allow delete: if isCoach(resource.data.teamId);
     }
@@ -43,13 +61,13 @@ service cloud.firestore {
     // ---------- Team ----------
     match /teams/{t} {
       allow read: if isMember(t);
-      allow create: if signedIn() && request.resource.data.createdBy == request.auth.uid;
+      allow create: if approved() && request.resource.data.createdBy == request.auth.uid;
       allow update: if isCoach(t) && onlyChanged(['name', 'inviteCode', 'place']);
 
       match /members/{uid} {
         allow read: if isMember(t) || isUser(uid);
         // Admin: nur beim Erstellen des Teams. Spieler: nur mit gültigem Einladungscode.
-        allow create: if isUser(uid) && (
+        allow create: if isUser(uid) && approved() && (
           (request.resource.data.role == 'admin'
             && !exists(/databases/$(database)/documents/teams/$(t))
             && getAfter(/databases/$(database)/documents/teams/$(t)).data.createdBy == uid)

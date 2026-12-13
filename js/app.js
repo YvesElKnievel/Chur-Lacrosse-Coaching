@@ -456,6 +456,7 @@
     members: [],
     events: [],
     teamLoaded: false,
+    approved: null,      // approvals/{uid}: null = noch unbekannt
     error: ''
   };
   const teamData = { drills: [], plays: [] };   // im Team geteilte Drills und Spielzüge
@@ -3649,6 +3650,9 @@
   const teamSubs = [];
   let pendingProfile = null;
   let leavingTeam = '';
+  const ownSubs = [];
+  let requestKnown = false;
+  let retriedTeam = '';
   let migratedCount = 0;
   const suggestRolls = {};
   const JOIN_KEY = 'cl-join-code';
@@ -3900,7 +3904,9 @@
     cloud.user = user;
     cloud.profile = null;
     cloud.profileLoaded = false;
+    cloud.approved = null;
     cloud.error = '';
+    retriedTeam = '';
     if (!user) {
       // Abgemeldet (auch in einem anderen Tab): private Daten des früheren Logins vom Gerät entfernen
       if (state.syncMeta.owner) clearPrivateData();
@@ -3918,9 +3924,47 @@
     const u = cloud.user.uid;
     migratedCount = 0;
     privSubs.push(db.watchDoc('users/' + u, (d, fromCache) => { if (!d && fromCache) return; onProfile(d); }, subError));
-    Object.keys(PRIV_KINDS).forEach((kind) => {
-      privSubs.push(db.watchCol('users/' + u + '/' + kind, null, (docs) => onPrivSnap(kind, docs), subError));
-    });
+    requestKnown = false;
+    privSubs.push(() => unsubAll(ownSubs));
+    privSubs.push(db.watchDoc('approvals/' + u, (d, fromCache) => {
+      if (!d && fromCache) return;
+      onApproval(d);
+    }, subError));
+  }
+
+  /* ---------- Freigabe durch die Admin-Person ---------- */
+  function onApproval(doc) {
+    if (!cloud.user) return;
+    if (doc) requestKnown = true;
+    const ok = !!(doc && doc.approved === true);
+    const was = cloud.approved;
+    cloud.approved = ok;
+    if (!ok) requestApproval();
+    if (ok === was) return;
+    cloud.error = '';
+    if (ok) {
+      const db = cloud.driver.db;
+      const u = cloud.user.uid;
+      Object.keys(PRIV_KINDS).forEach((kind) => {
+        ownSubs.push(db.watchCol('users/' + u + '/' + kind, null, (docs) => onPrivSnap(kind, docs), subError));
+      });
+      if (cloud.profile && cloud.profile.activeTeam !== cloud.teamId) attachTeam(cloud.profile.activeTeam);
+      if (was === false) toast('Dein Profil ist freigeschaltet.');
+    } else {
+      unsubAll(ownSubs);
+      Object.keys(PRIV_KINDS).forEach((kind) => { synced[kind] = null; });
+      attachTeam('');
+    }
+    cloudChanged('auth', 'drills', 'plays', 'trainings', 'events');
+  }
+
+  /** Legt die Anfrage an, sobald der Name bekannt ist (einmal pro Anmeldung). */
+  function requestApproval() {
+    if (requestKnown || cloud.approved !== false || !cloud.user || !cloud.profile) return;
+    requestKnown = true;
+    cloud.driver.db.set('approvals/' + cloud.user.uid, {
+      approved: false, email: cloud.user.email, name: cloud.profile.name, requestedAt: Date.now()
+    }).catch((e) => { requestKnown = false; writeError(e); });
   }
 
   /* ---------- Privater Bereich: abgleichen ---------- */
@@ -4016,7 +4060,8 @@
     synced.fav = remoteFav;
     state.syncMeta.fav = remoteFav;
     save();
-    if (p.activeTeam !== cloud.teamId) attachTeam(p.activeTeam);
+    if (cloud.approved === true && p.activeTeam !== cloud.teamId) attachTeam(p.activeTeam);
+    requestApproval();
     cloudChanged('auth', 'fav');
   }
 
@@ -4123,9 +4168,22 @@
     const mine = cloud.user.uid;
     const still = () => cloud.teamId === tid;
     let watching = false;
+    let retrying = false;
     const err = (e) => {
-      if (!still()) return;
+      if (!still() || retrying) return;
       if (e && e.code === 'permission-denied') {
+        // Direkt nach Erstellen/Beitreten kennt der Server die Mitgliedschaft evtl. noch nicht
+        if (retriedTeam !== tid) {
+          retriedTeam = tid;
+          retrying = true;
+          withTimeout(db.flush(), 10000).catch(() => {}).then(() => setTimeout(() => {
+            if (!still()) return;
+            cloud.error = '';
+            attachTeam(tid);
+            cloudChanged('auth');
+          }, 800));
+          return;
+        }
         // Meist: aus dem Team entfernt worden → Mitgliedschaft prüfen
         db.get(base + '/members/' + mine).then((d) => { if (!still()) return; if (!d) lostTeam(tid); else subError(e); }).catch(() => subError(e));
         return;
@@ -4462,6 +4520,20 @@
       : '';
   }
 
+  function approvalView(base) {
+    if (cloud.approved === true) return null;
+    if (cloud.approved === null) return Object.assign(base, { html: rulesNotice() + loadingHtml('Freigabe wird geprüft …') });
+    return Object.assign(base, {
+      html: '<div class="empty"><div class="empty-icon">' + icon('clock') + '</div><h3>Warte auf Freigabe</h3>' +
+        '<p>Dein Profil (' + esc(cloud.user.email) + ') muss zuerst bestätigt werden. Die Admin-Person bekommt dafür eine E-Mail. ' +
+        'Sobald sie bestätigt hat, ist dein Profil automatisch aktiv.</p>' +
+        '<p class="small muted">Drills, Spielzüge und der Trainingsplaner funktionieren auch jetzt schon auf diesem Gerät.</p>' +
+        '<div class="btn-row"><button class="btn" type="button" data-action="auth-logout">' + icon('logout') + 'Abmelden</button>' +
+        '<button class="btn btn-ghost danger-text" type="button" data-action="account-delete">' + icon('trash') + 'Profil löschen</button></div></div>',
+      on: Object.assign({}, base.on, { 'auth-logout': () => doSignOut(), 'account-delete': deleteAccount })
+    });
+  }
+
   function joinCreateHtml() {
     const code = pendingJoinCode();
     return '<section class="card join-card"><h2 class="sec-h">' + icon('users') + 'Team beitreten</h2>' +
@@ -4769,6 +4841,8 @@
             const ops = [];
             Object.keys(PRIV_KINDS).forEach((kind) => { (synced[kind] || new Map()).forEach((j, id) => ops.push({ op: 'delete', path: 'users/' + u + '/' + kind + '/' + id })); });
             ops.push({ op: 'delete', path: 'users/' + u });
+            ops.push({ op: 'delete', path: 'approvals/' + u });
+            requestKnown = true; // nicht neu anlegen, während gelöscht wird
             for (let i = 0; i < ops.length; i += 400) await withTimeout(db.batch(ops.slice(i, i + 400)));
             unsubAll(privSubs);
             unsubAll(teamSubs);
@@ -4794,6 +4868,8 @@
     if (!cloud.user) return viewAuth(base);
     if (!cloud.profileLoaded) return Object.assign(base, { html: rulesNotice() + loadingHtml('Profil wird geladen …') });
     if (!cloud.profile) return viewCompleteProfile(base);
+    const wait = approvalView(base);
+    if (wait) return wait;
     const p = cloud.profile;
     const code = pendingJoinCode();
     const ownDrills = state.customDrills.filter((d) => !DEFAULT_IDS.has(d.id)).length;
@@ -4867,6 +4943,8 @@
     }
     if (!cloud.profileLoaded) return Object.assign(base, { html: rulesNotice() + loadingHtml('Profil wird geladen …') });
     if (!cloud.profile) return Object.assign(base, { html: '<div class="empty"><h3>Fast geschafft</h3><p>Bitte vervollständige zuerst dein Profil.</p><div class="btn-row"><a class="btn btn-primary" href="#/profil">Zum Profil</a></div></div>' });
+    const wait = approvalView(base);
+    if (wait) return wait;
     if (!cloud.teamId) {
       return Object.assign(base, {
         html: '<div class="empty compact"><div class="empty-icon">' + icon('users') + '</div><h3>Noch in keinem Team</h3><p>Tritt deinem Team bei oder erstelle ein neues.</p></div>' + joinCreateHtml(),
