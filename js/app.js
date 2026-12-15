@@ -126,6 +126,7 @@
     balance: '<path d="M12 4v16M8 20h8M5 7h14"/><path d="m5 7-3 6a3 3 0 0 0 6 0zM19 7l-3 6a3 3 0 0 0 6 0z"/>',
     water: '<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>',
     info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/>',
+    maybe: '<path d="M9.1 9a3 3 0 1 1 4.3 2.7c-.9.5-1.4 1.1-1.4 2v.8"/><path d="M12 18v.01"/>',
     warn: '<path d="M10.3 4 2.6 17.5a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 4a2 2 0 0 0-3.4 0z"/><path d="M12 9.5v4M12 17v.01"/>',
     refresh: '<path d="M20 11a8 8 0 0 0-14.6-4.5M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.6 4.5M20 20v-4h-4"/>',
     layers: '<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>',
@@ -498,7 +499,7 @@
     approved: null,      // approvals/{uid}: null = noch unbekannt
     error: ''
   };
-  const teamData = { drills: [], plays: [] };   // im Team geteilte Drills und Spielzüge
+  const teamData = { drills: [], plays: [], gameplans: [], gpDenied: false };   // im Team geteilte Drills, Spielzüge, Game-Day-Pläne
   let extraDrills = new Map();                    // in Terminplänen mitgelieferte Drills
   const myUid = () => (cloud.user ? cloud.user.uid : '');
 
@@ -570,9 +571,9 @@
   const ROUTES = [
     { re: /^\/$/, view: () => viewHome(), tab: 'home' },
     { re: /^\/drills$/, view: (m, q) => viewDrills(q), tab: 'drills' },
-    { re: /^\/drills\/neu$/, view: (m, q) => viewDrillForm(null, q), tab: 'drills' },
-    { re: /^\/drills\/([\w-]+)\/bearbeiten$/, view: (m) => viewDrillForm(m[1]), tab: 'drills' },
-    { re: /^\/drills\/([\w-]+)$/, view: (m) => viewDrillDetail(m[1]), tab: 'drills' },
+    { re: /^\/drills\/neu$/, view: (m, q) => viewDrillForm(null, q), tab: 'drills', inherit: 'drills' },
+    { re: /^\/drills\/([\w-]+)\/bearbeiten$/, view: (m) => viewDrillForm(m[1]), tab: 'drills', inherit: 'drills' },
+    { re: /^\/drills\/([\w-]+)$/, view: (m) => viewDrillDetail(m[1]), tab: 'drills', inherit: 'drills' },
     { re: /^\/zufall$/, view: () => viewGenerator(), tab: 'zufall' },
     { re: /^\/baustein$/, view: () => viewBuilder(), tab: 'baustein' },
     { re: /^\/trainings$/, view: () => viewTrainings(), tab: 'trainings' },
@@ -580,27 +581,33 @@
     { re: /^\/live\/([\w-]+)$/, view: (m) => viewLive(m[1]), tab: 'trainings' },
     { re: /^\/playbook$/, view: (m, q) => viewPlaybook('all', q), tab: 'pb-all' },
     { re: /^\/playbook\/(attack|defense)$/, view: (m, q) => viewPlaybook(m[1], q), tab: 'pb-all' },
-    { re: /^\/spielzug\/neu$/, view: (m, q) => viewPlayForm(null, q), tab: 'pb-all' },
-    { re: /^\/spielzug\/([\w-]+)\/bearbeiten$/, view: (m) => viewPlayForm(m[1]), tab: 'pb-all' },
-    { re: /^\/spielzug\/([\w-]+)$/, view: (m) => viewPlayDetail(m[1]), tab: 'pb-all' },
+    { re: /^\/spielzug\/neu$/, view: (m, q) => viewPlayForm(null, q), tab: 'pb-all', inherit: 'plays' },
+    { re: /^\/spielzug\/([\w-]+)\/bearbeiten$/, view: (m) => viewPlayForm(m[1]), tab: 'pb-all', inherit: 'plays' },
+    { re: /^\/spielzug\/([\w-]+)$/, view: (m) => viewPlayDetail(m[1]), tab: 'pb-all', inherit: 'plays' },
     { re: /^\/geteilt$/, view: (m, q) => viewSharedPlay(q), tab: 'pb-all' },
     { re: /^\/whiteboard$/, view: () => viewWhiteboard(), tab: 'pb-board' },
-    { re: /^\/gameday$/, view: () => viewGameDays(), tab: 'pb-gameday' },
-    { re: /^\/gameday\/neu$/, view: (m, q) => viewGameBuilder(null, q), tab: 'pb-gameday' },
-    { re: /^\/gameday\/([\w-]+)\/bearbeiten$/, view: (m, q) => viewGameBuilder(m[1], q), tab: 'pb-gameday' },
-    { re: /^\/gameday\/([\w-]+)$/, view: (m) => viewGameDay(m[1]), tab: 'pb-gameday' },
+    { re: /^\/mein$/, view: () => viewMine(), tab: 'my-home' },
+    { re: /^\/mein\/drills$/, view: () => viewMyDrills(), tab: 'my-drills' },
+    { re: /^\/mein\/spielzuege$/, view: () => viewMyPlays(), tab: 'my-plays' },
+    { re: /^\/gameday$/, view: () => viewGameDays(), tab: 'my-gameday' },
+    { re: /^\/gameday\/neu$/, view: (m, q) => viewGameBuilder(null, q), tab: 'my-gameday', inherit: 'gameday' },
+    { re: /^\/gameday\/([\w-]+)\/bearbeiten$/, view: (m, q) => viewGameBuilder(m[1], q), tab: 'my-gameday', inherit: 'gameday' },
+    { re: /^\/gameday\/([\w-]+)$/, view: (m) => viewGameDay(m[1]), tab: 'my-gameday', inherit: 'gameday' },
     { re: /^\/einstellungen$/, view: () => viewSettings(), tab: '' },
     { re: /^\/team$/, view: () => viewEvents(), tab: 'tm-events' },
-    { re: /^\/team\/inhalte$/, view: () => viewTeamContent(), tab: 'tm-content' },
+    { re: /^\/team\/drills$/, view: () => viewTeamDrills(), tab: 'tm-drills' },
+    { re: /^\/team\/spielzuege$/, view: () => viewTeamPlays(), tab: 'tm-plays' },
+    { re: /^\/team\/gameday$/, view: () => viewTeamGameDays(), tab: 'tm-gameday' },
+    { re: /^\/team\/inhalte$/, view: () => { go('#/team/drills', true); return null; }, tab: 'tm-drills' },
     { re: /^\/team\/mitglieder$/, view: () => viewMembers(), tab: 'tm-members' },
     { re: /^\/termin\/neu$/, view: () => viewEventForm(null), tab: 'tm-events' },
     { re: /^\/termin\/([\w-]+)\/bearbeiten$/, view: (m) => viewEventForm(m[1]), tab: 'tm-events' },
     { re: /^\/termin\/([\w-]+)$/, view: (m) => viewEventDetail(m[1]), tab: 'tm-events' },
-    { re: /^\/profil$/, view: () => viewProfile(), tab: 'tm-profile' },
-    { re: /^\/favoriten$/, view: () => viewFavorites(), tab: 'tm-profile' },
-    { re: /^\/beitreten$/, view: (m, q) => viewJoin(q), tab: 'tm-profile' }
+    { re: /^\/profil$/, view: () => viewProfile(), tab: 'my-profile' },
+    { re: /^\/favoriten$/, view: () => viewFavorites(), tab: 'my-home' },
+    { re: /^\/beitreten$/, view: (m, q) => viewJoin(q), tab: 'my-profile' }
   ];
-  /* Zwei Rubriken mit je eigener Tab-Leiste */
+  /* Vier Rubriken mit je eigener Tab-Leiste: Training, Playbook, Mein Bereich (privat), Team */
   const SECTIONS = [
     { id: 'training', label: 'Training', icon: 'clipboard', href: '#/', tabs: [
       { id: 'home', href: '#/', icon: 'home', label: 'Start' },
@@ -613,19 +620,31 @@
       { id: 'pb-all', href: '#/playbook', icon: 'book', label: 'Playbook' },
       { id: 'pb-attack', href: '#/playbook/attack', icon: 'bolt', label: 'Attack' },
       { id: 'pb-defense', href: '#/playbook/defense', icon: 'shield', label: 'Defense' },
-      { id: 'pb-gameday', href: '#/gameday', icon: 'goal', label: 'Game Day' },
       { id: 'pb-board', href: '#/whiteboard', icon: 'board', label: 'Whiteboard' }
+    ] },
+    { id: 'mine', label: 'Mein Bereich', short: 'Meins', icon: 'user', href: '#/mein', tabs: [
+      { id: 'my-home', href: '#/mein', icon: 'home', label: 'Übersicht' },
+      { id: 'my-drills', href: '#/mein/drills', icon: 'drills', label: 'Drills' },
+      { id: 'my-plays', href: '#/mein/spielzuege', icon: 'book', label: 'Spielzüge' },
+      { id: 'my-gameday', href: '#/gameday', icon: 'goal', label: 'Game Day' },
+      { id: 'my-profile', href: '#/profil', icon: 'user', label: 'Profil' }
     ] },
     { id: 'team', label: 'Team', icon: 'users', href: '#/team', tabs: [
       { id: 'tm-events', href: '#/team', icon: 'calendar', label: 'Termine' },
-      { id: 'tm-content', href: '#/team/inhalte', icon: 'share', label: 'Geteilt' },
-      { id: 'tm-members', href: '#/team/mitglieder', icon: 'users', label: 'Mitglieder' },
-      { id: 'tm-profile', href: '#/profil', icon: 'user', label: 'Profil' }
+      { id: 'tm-drills', href: '#/team/drills', icon: 'drills', label: 'Drills' },
+      { id: 'tm-plays', href: '#/team/spielzuege', icon: 'book', label: 'Spielzüge' },
+      { id: 'tm-gameday', href: '#/team/gameday', icon: 'goal', label: 'Game Day' },
+      { id: 'tm-members', href: '#/team/mitglieder', icon: 'users', label: 'Mitglieder' }
     ] }
   ];
-  const sectionOfTab = (tab) => (!tab ? null : String(tab).indexOf('pb-') === 0 ? 'playbook' : String(tab).indexOf('tm-') === 0 ? 'team' : 'training');
+  const sectionOfTab = (tab) => {
+    const t = String(tab || '');
+    if (!t) return null;
+    return t.indexOf('pb-') === 0 ? 'playbook' : t.indexOf('tm-') === 0 ? 'team' : t.indexOf('my-') === 0 ? 'mine' : 'training';
+  };
   let curSection = 'training';
-  const lastTop = { training: '#/', playbook: '#/playbook', team: '#/team' };
+  let lastTab = '';
+  const lastTop = { training: '#/', playbook: '#/playbook', mine: '#/mein', team: '#/team' };
 
   let currentView = null;
   let firstRender = true;
@@ -700,7 +719,14 @@
       view = messageView('Da ist etwas schiefgelaufen', 'Fehler: ' + (e && e.message ? e.message : e), '#/');
     }
     if (!view) return; // Ansicht hat selbst umgeleitet
+    const ownSec = sectionOfTab(view.tab);   // von der Ansicht selbst gewählt (z. B. Team-Plan)
     if (view.tab == null) view.tab = route.tab;
+    // Drill, Spielzug oder Game-Day-Plan aus „Mein Bereich“ bzw. dem Team-Bereich: dort bleiben
+    const lastSec = sectionOfTab(lastTab);
+    if (route.inherit && !firstRender && (lastSec === 'mine' || lastSec === 'team') && ownSec !== 'mine' && ownSec !== 'team') {
+      view.tab = (lastSec === 'mine' ? 'my-' : 'tm-') + route.inherit;
+    }
+    if (view.tab) lastTab = view.tab;
     currentView = view;
 
     const sec = sectionOfTab(view.tab);
@@ -738,7 +764,9 @@
       : '<div class="topbar-title has-switch"><h1 class="sr-only">' + esc(view.title || state.settings.teamName) + '</h1>' +
         '<nav class="section-switch" aria-label="Rubrik">' + SECTIONS.map((x) => {
           const on = x.id === curSection;
-          return '<a href="' + (on ? x.href : lastTop[x.id]) + '" class="' + (on ? 'is-active' : '') + '"' + (on ? ' aria-current="true"' : '') + '>' + icon(x.icon) + '<span>' + esc(x.label) + '</span></a>';
+          const label = x.short ? '<span class="lbl-l">' + esc(x.label) + '</span><span class="lbl-s" aria-hidden="true">' + esc(x.short) + '</span>' : '<span>' + esc(x.label) + '</span>';
+          return '<a href="' + (on ? x.href : lastTop[x.id]) + '" class="' + (on ? 'is-active' : '') + '"' + (on ? ' aria-current="true"' : '') +
+            (x.short ? ' aria-label="' + esc(x.label) + '"' : '') + '>' + icon(x.icon) + label + '</a>';
         }).join('') + '</nav></div>';
     const actions = (view.actions || []).map((a) => {
       const attrs = ' aria-label="' + esc(a.label) + '" title="' + esc(a.label) + '"';
@@ -753,10 +781,14 @@
   }
 
   function renderTabbar(active) {
-    $('#tabbar').innerHTML = SECTIONS.map((s) => '<div class="tab-group' + (s.id === curSection ? ' is-current' : '') + '" data-section="' + s.id + '">' +
-      '<div class="tab-head">' + esc(s.label) + '</div>' +
-      s.tabs.map((t) => '<a class="tab' + (t.id === active ? ' is-active' : '') + '" href="' + t.href + '"' +
-        (t.id === active ? ' aria-current="page"' : '') + '><span class="tab-pill">' + icon(t.icon) + '</span><span>' + t.label + '</span></a>').join('') + '</div>').join('');
+    // Handy: Tabs der aktuellen Rubrik. Computer (Seitenleiste): die anderen Rubriken als je eine Zeile.
+    $('#tabbar').innerHTML = SECTIONS.map((s) => {
+      const cur = s.id === curSection;
+      return '<div class="tab-group' + (cur ? ' is-current' : '') + '" data-section="' + s.id + '">' + (cur
+        ? '<div class="tab-head">' + esc(s.label) + '</div>' + s.tabs.map((t) => '<a class="tab' + (t.id === active ? ' is-active' : '') + '" href="' + t.href + '"' +
+          (t.id === active ? ' aria-current="page"' : '') + '><span class="tab-pill">' + icon(t.icon) + '</span><span>' + t.label + '</span></a>').join('')
+        : '<a class="tab tab-sec" href="' + lastTop[s.id] + '"><span class="tab-pill">' + icon(s.icon) + '</span><span>' + esc(s.label) + '</span></a>') + '</div>';
+    }).join('');
   }
 
   function messageView(title, text, back) {
@@ -911,7 +943,13 @@
     'start-live': (el) => startLive(el.getAttribute('data-id')),
     'play-video': (el) => playVideo(el),
     'install-app': () => installApp(),
-    'dismiss-install': () => { state.flags.installHintDismissed = true; save(); refresh(); }
+    'dismiss-install': () => { state.flags.installHintDismissed = true; save(); refresh(); },
+    'own-share': (el) => shareOwn(el.getAttribute('data-kind'), el.getAttribute('data-id')),
+    'own-unshare': (el) => {
+      const kind = el.getAttribute('data-kind');
+      const x = ownLookup(kind, el.getAttribute('data-id'));
+      if (x) unshareFromTeam(kind, x);
+    }
   };
 
   document.addEventListener('click', (e) => {
@@ -990,7 +1028,7 @@
       const label = b.querySelector('span');
       if (label) label.textContent = on ? 'Gemerkt' : 'Merken';
     });
-    if (on) toast('Gemerkt – du findest ihn unter Profil → Favoriten.');
+    if (on) toast('Gemerkt – du findest ihn unter Mein Bereich → Favoriten.');
   }
 
   function toggleFav(id) {
@@ -1563,7 +1601,7 @@
       '<div class="badges">' + posBadges(d) + catBadge(d) + originBadge(d) + (hidden ? '<span class="badge badge-soft">Ausgeblendet</span>' : '') + '</div>' +
       '<h1>' + esc(d.name) + '</h1>' + (d.summary ? '<p class="lead">' + esc(d.summary) + '</p>' : '') + authorLine(d, 'Drill') +
       '<div class="facts">' + fact('clock', fmtMin(d.duration), 'Dauer') + fact('users', d.minPlayers > 1 ? 'ab ' + d.minPlayers : 'beliebig', 'Spieler') +
-      fact('level', lvl, 'Stufe') + fact('goal', d.needsGoalie ? 'nötig' : 'optional', 'Goalie') + '</div></section>' +
+      fact('level', lvl, 'Stufe') + fact('goal', d.needsGoalie ? 'nötig' : 'optional', 'Goalie') + '</div></section>' + shareStrip('drills', d) +
       '<div class="action-row">' +
       '<button class="btn btn-primary" type="button" data-action="add-to-draft" data-id="' + d.id + '">' + icon('plus') + 'Zum Training</button>' +
       '<button class="btn fav-toggle' + (fav ? ' is-on' : '') + '" type="button" data-action="toggle-fav" data-id="' + d.id + '" aria-pressed="' + fav + '">' + icon('star') + '<span>' + (fav ? 'Gemerkt' : 'Merken') + '</span></button>' +
@@ -1621,8 +1659,8 @@
           go('#/drills/neu');
         },
         'drill-share': () => shareText(d.name, drillText(d)),
-        'drill-teamshare': () => shareToTeam('drills', id),
-        'drill-unshare': () => unshareFromTeam('drills', d, () => { if (d.team) goBack('#/team/inhalte'); }),
+        'drill-teamshare': () => shareOwn('drills', id),
+        'drill-unshare': () => unshareFromTeam('drills', d, () => { if (d.team) goBack('#/team/drills'); }),
         'drill-file': () => shareOrDownload('drill-' + slug(d.name) + '.json', exportJson('drills', { customDrills: [stripDrill(d)] }), d.name),
         'drill-code': () => showTextSheet('Code für js/drills.js', drillCode(d),
           'So wird der Drill für alle Coaches sichtbar: In deinem GitHub-Repository die Datei <code>js/drills.js</code> öffnen, diesen Code direkt unter der Zeile <code>window.CL_DRILLS = [</code> einfügen und speichern (Commit).' +
@@ -2907,8 +2945,7 @@
         (x.sharedAt ? ' · geteilt am ' + esc(fmtDateShort(dateISO(new Date(x.sharedAt)))) : '') + '</span></p>';
     }
     if (x.custom) {
-      return '<p class="author-line">' + icon('user') + '<span>Von <b>dir</b>' + (myName() ? ' (' + esc(myName()) + ')' : '') + ' · ' +
-        (x.shared ? 'mit dem Team geteilt' : 'nur für dich sichtbar') + '</span></p>';
+      return '<p class="author-line">' + icon('user') + '<span>Von <b>dir</b>' + (myName() ? ' (' + esc(myName()) + ')' : '') + '</span></p>';
     }
     return '<p class="author-line">' + icon('book') + '<span>Standard-' + what + ' von ' + esc(state.settings.teamName) + (x.modified ? ' · von dir angepasst' : '') + '</span></p>';
   }
@@ -2953,7 +2990,7 @@
         '<div class="mode-grid">' +
         modeCard('#/playbook/attack', 'mode-rnd', 'bolt', 'Attack', plural(cnt('attack'), 'Spielzug', 'Spielzüge') + ' · Aufstellungen, Dodges, Überzahl') +
         modeCard('#/playbook/defense', 'mode-blk', 'shield', 'Defense', plural(cnt('defense'), 'Spielzug', 'Spielzüge') + ' · Grundstellung, Slides, Clear') +
-        modeCard('#/gameday', 'mode-gd', 'goal', 'Game Day', plural(state.gamePlans.length, 'Plan', 'Pläne') + ' · Spielzüge und Bausteine fürs Spiel') +
+        modeCard('#/gameday', 'mode-gd', 'goal', 'Game Day', 'Spielpläne aus Spielzügen und Bausteinen – bauen in „Mein Bereich“, teilen im Team') +
         modeCard('#/whiteboard', 'mode-wb', 'board', 'Whiteboard', 'Taktiktafel mit Ebenen – zeichnen, Schritt für Schritt zeigen, erklären') +
         '</div>';
     }
@@ -3051,6 +3088,7 @@
     return '<section class="detail-head ' + SIDES[p.side].cls + '"><div class="badges">' + sideBadge(p) + typeBadge(p) + playOrigin(p) +
       (o.shared ? '<span class="badge badge-custom">Geteilt</span>' : '') + '</div>' +
       '<h1>' + esc(p.name) + '</h1>' + (p.summary ? '<p class="lead">' + nl2br(p.summary) + '</p>' : '') + authorLine(p, 'Spielzug') + '</section>' +
+      (o.fav ? shareStrip('plays', p) : '') +
       (o.fav ? '<div class="action-row"><button class="btn fav-toggle' + (isFavPlay(p.id) ? ' is-on' : '') + '" type="button" data-action="toggle-favplay" data-id="' + esc(p.id) + '" aria-pressed="' + isFavPlay(p.id) + '">' +
         icon('star') + '<span>' + (isFavPlay(p.id) ? 'Gemerkt' : 'Merken') + '</span></button></div>' : '') +
       '<section class="card pb-board-card ' + SIDES[p.side].cls + '"><div class="pb-viewer"></div>' +
@@ -3176,45 +3214,76 @@
   }
 
   /* ---------- Game Day: Liste, Ansicht, Baukasten ---------- */
+  function gdCard(g, origin) {
+    return '<a class="gd-card" href="#/gameday/' + esc(g.id) + '"><span class="gd-card-icon">' + icon('goal') + '</span><span class="play-body">' +
+      (origin ? '<span class="badges">' + playOrigin(g) + '</span>' : '') + '<span class="play-name">' + esc(g.title) + '</span>' +
+      '<span class="meta">' + (g.opponent ? '<span>' + icon('shield') + 'gegen ' + esc(g.opponent) + '</span>' : '') + '<span>' + icon('list') + esc(gdCounts(g)) + '</span></span></span>' +
+      icon('back', 'chev-r') + '</a>';
+  }
+
+  /** „Mein Bereich“ → Game Day: eigene Pläne */
   function viewGameDays() {
-    const gs = state.gamePlans.slice().sort((a, b) => b.updatedAt - a.updatedAt);
-    let html = '<section class="card gd-intro"><h2 class="sec-h">' + icon('goal') + 'Game Day</h2>' +
+    const gs = myGamePlans();
+    const n = gs.filter((g) => g.shared).length;
+    let html = mineHead('Meine Game-Day-Pläne', n ? 'Nur für dich · ' + n + ' im Team geteilt' : 'Nur für dich sichtbar') +
+      '<section class="card gd-intro"><h2 class="sec-h">' + icon('goal') + 'Game-Day-Baukasten</h2>' +
       '<p class="small">Stelle den Plan fürs Spiel aus <b>Spielzügen</b> und <b>Bausteinen</b> zusammen – Aufwärmen, Matchups, Face-off, Clear & Ride, Timeout-Plan. ' +
-      'Gespeicherte Pläne trägst du bei Spiel-Terminen ein; dann sieht sie das ganze Team.</p></section>';
+      'Danach teilst du ihn mit dem Team oder trägst ihn bei einem Spiel-Termin ein.</p></section>';
     if (!gs.length) {
       html += '<div class="empty"><div class="empty-icon">' + icon('goal') + '</div><h3>Noch keine Game-Day-Pläne</h3><p>Erstelle deinen ersten Plan für das nächste Spiel.</p>' +
         '<div class="btn-row"><a class="btn btn-primary" href="#/gameday/neu">' + icon('plus') + 'Neuer Game-Day-Plan</a></div></div>';
     } else {
-      html += '<div class="section-title"><span>Meine Game-Day-Pläne</span><span>' + gs.length + '</span></div><div class="play-list">' + gs.map((g) =>
-        '<a class="gd-card" href="#/gameday/' + g.id + '"><span class="gd-card-icon">' + icon('goal') + '</span><span class="play-body"><span class="play-name">' + esc(g.title) + '</span>' +
-        '<span class="meta">' + (g.opponent ? '<span>' + icon('shield') + 'gegen ' + esc(g.opponent) + '</span>' : '') + '<span>' + icon('list') + esc(gdCounts(g)) + '</span></span></span>' + icon('back', 'chev-r') + '</a>').join('') + '</div>';
+      html += '<div class="play-list">' + gs.map((g) => mineItem('gameplans', g, gdCard(g))).join('') + '</div>';
     }
+    if (inTeam()) html += '<a class="btn btn-ghost btn-block" href="#/team/gameday">' + icon('users') + 'Game-Day-Pläne des Teams</a>';
     html += '<a class="fab" href="#/gameday/neu" aria-label="Neuer Game-Day-Plan" title="Neuer Game-Day-Plan">' + icon('plus') + '</a>';
-    return { title: 'Game Day', docTitle: 'Game Day', actions: [SETTINGS_ACTION], html, cloudRefresh: ['gameplans', 'plays', 'auth'] };
+    return { title: 'Game Day', docTitle: 'Meine Game-Day-Pläne', actions: [SETTINGS_ACTION], html, cloudRefresh: ['gameplans', 'plays', 'auth'] };
   }
 
   function viewGameDay(id) {
     const g = getGamePlan(id);
     if (!g) return Object.assign(messageView('Plan nicht gefunden', 'Diesen Game-Day-Plan gibt es (nicht mehr).', '#/gameday'), { cloudRefresh: ['gameplans'] });
+    const own = !!g.custom;
     const coachEv = inTeam() && isCoachRole();
-    const html = '<section class="detail-head gd-head"><div class="badges"><span class="badge badge-game">' + icon('goal') + 'Game Day</span></div>' +
+    const canRemove = !own && inTeam() && (g.authorId === myUid() || isCoachRole());
+    const html = '<section class="detail-head gd-head"><div class="badges"><span class="badge badge-game">' + icon('goal') + 'Game Day</span>' + playOrigin(g) + '</div>' +
       '<h1>' + esc(g.title) + '</h1>' + (g.opponent ? '<p class="ev-series ev-opp">' + icon('shield') + 'Gegner: ' + esc(g.opponent) + '</p>' : '') +
-      '<p class="author-line">' + icon('list') + '<span>' + esc(gdCounts(g)) + '</span></p>' +
+      '<p class="author-line">' + icon('list') + '<span>' + esc(gdCounts(g)) + '</span></p>' + (own ? '' : authorLine(g, 'Plan')) +
       (g.notes ? '<p class="plan-notes">' + nl2br(g.notes) + '</p>' : '') + '</section>' +
+      (own ? shareStrip('gameplans', g) : '') +
       '<div class="action-row">' + (coachEv ? '<button class="btn btn-primary" type="button" data-action="gd-event">' + icon('calendar') + 'Für Spiel-Termin</button>' : '') +
-      '<a class="btn' + (coachEv ? '' : ' btn-primary') + '" href="#/gameday/' + g.id + '/bearbeiten">' + icon('edit') + 'Bearbeiten</a></div>' +
+      (own ? '<a class="btn' + (coachEv ? '' : ' btn-primary') + '" href="#/gameday/' + g.id + '/bearbeiten">' + icon('edit') + 'Bearbeiten</a>'
+        : '<button class="btn' + (coachEv ? '' : ' btn-primary') + '" type="button" data-action="gd-copy">' + icon('copy') + 'In meine Pläne</button>') + '</div>' +
       '<div class="section-title"><span>Ablauf</span><span>' + g.items.length + '</span></div>' + gameFlowHtml(g);
     return {
-      title: g.title, subtitle: 'Game-Day-Plan', back: '#/gameday', docTitle: g.title,
+      title: g.title, subtitle: own ? 'Mein Game-Day-Plan' : 'Game-Day-Plan des Teams', back: own ? '#/gameday' : '#/team/gameday', docTitle: g.title,
+      tab: own ? undefined : 'tm-gameday',
       actions: [{ action: 'gd-menu', icon: 'more', label: 'Weitere Aktionen' }],
       html, cloudRefresh: ['gameplans', 'plays', 'events', 'auth'],
       on: {
-        'gd-menu': () => openSheet({ title: g.title, body: '<div class="menu-list">' +
-          (coachEv ? menuItem('gd-event', 'calendar', 'Für Spiel-Termin', 'Plan bei einem Spiel eintragen') : '') +
-          menuItem('gd-share', 'share', 'Als Text teilen', 'Z. B. für den WhatsApp-Chat') +
-          menuItem('gd-dup', 'copy', 'Duplizieren', 'Vorlage für das nächste Spiel') +
-          menuItem('gd-delete', 'trash', 'Löschen', '', true) + '</div>' }),
+        'gd-menu': () => {
+          const items = [];
+          if (coachEv) items.push(menuItem('gd-event', 'calendar', 'Für Spiel-Termin', 'Plan bei einem Spiel eintragen'));
+          if (own && inTeam()) {
+            items.push(g.shared ? menuItem('gd-unshare', 'users', 'Nicht mehr mit dem Team teilen', 'Bleibt in „Mein Bereich“')
+              : menuItem('gd-teamshare', 'users', 'Mit Team teilen', 'Alle in „' + cloud.team.name + '“ sehen ihn'));
+          }
+          if (!own) items.push(menuItem('gd-copy', 'copy', 'In meine Pläne kopieren', 'Eigene Version zum Anpassen'));
+          items.push(menuItem('gd-share', 'share', 'Als Text teilen', 'Z. B. für den WhatsApp-Chat'));
+          if (own) items.push(menuItem('gd-dup', 'copy', 'Duplizieren', 'Vorlage für das nächste Spiel'));
+          if (canRemove) items.push(menuItem('gd-unshare', 'trash', 'Aus dem Team entfernen', 'Für alle im Team', true));
+          if (own) items.push(menuItem('gd-delete', 'trash', 'Löschen', '', true));
+          openSheet({ title: g.title, body: '<div class="menu-list">' + items.join('') + '</div>' });
+        },
         'gd-event': () => pickGameEvent(g),
+        'gd-teamshare': () => shareOwn('gameplans', g.id),
+        'gd-unshare': () => unshareFromTeam('gameplans', g, () => { if (!own) goBack('#/team/gameday'); }),
+        'gd-copy': () => {
+          const c = normalizeGamePlan(Object.assign({}, g, { id: 'g' + uid(), createdAt: Date.now(), updatedAt: Date.now() }));
+          state.gamePlans.push(c);
+          save();
+          toast('In „Mein Bereich“ gespeichert', { action: 'Öffnen', onAction: () => { lastTab = 'my-gameday'; go('#/gameday/' + c.id); } });
+        },
         'gd-share': () => shareText(g.title, gameText(g)),
         'gd-dup': () => {
           const c = normalizeGamePlan(Object.assign({}, g, { id: 'g' + uid(), title: g.title + ' (Kopie)', createdAt: Date.now(), updatedAt: Date.now() }));
@@ -3223,7 +3292,12 @@
           go('#/gameday/' + c.id + '/bearbeiten');
         },
         'gd-delete': async () => {
-          const ok = await confirmDialog({ title: 'Plan löschen?', text: '„' + g.title + '“ wird aus deinen Game-Day-Plänen gelöscht. Spiele, in die du ihn eingetragen hast, behalten ihn.', ok: 'Löschen', danger: true });
+          const ok = await confirmDialog({
+            title: 'Plan löschen?',
+            text: '„' + g.title + '“ wird aus deinen Game-Day-Plänen gelöscht.' + (g.shared ? ' Er wird auch aus dem Team-Bereich entfernt.' : '') + ' Spiele, in die du ihn eingetragen hast, behalten ihn.',
+            ok: 'Löschen',
+            danger: true
+          });
           if (!ok) return;
           state.gamePlans = state.gamePlans.filter((x) => x.id !== g.id);
           save();
@@ -3246,7 +3320,10 @@
       const g = src ? normalizeGamePlan(JSON.parse(JSON.stringify(src)))
         : normalizeGamePlan({ title: ev ? ev.title : 'Game-Day-Plan', opponent: ev ? ev.opponent : '', items: ev && ev.plays.length
           ? ev.plays.map((x) => ({ k: 'play', playId: x.id, name: x.name, side: x.side })) : [{ k: 'block', title: 'Aufwärmen' }, { k: 'block', title: 'Matchups' }] });
-      gdWork = { key, g, isNew: !src, hadEv: !!ev };
+      // Plan von jemand anderem (Team oder Termin): als eigene Kopie bearbeiten
+      const foreign = !!src && !state.gamePlans.some((x) => x.id === id);
+      if (foreign) { g.id = 'g' + uid(); g.createdAt = Date.now(); }
+      gdWork = { key, g, isNew: !src, hadEv: !!ev, copyOf: foreign ? src.authorName || (ev && ev.gameBy) || 'Team' : '' };
     }
     const g = gdWork.g;
     const ev = evId ? getEvent(evId) : null; // direkt nach dem Ansetzen evtl. noch unterwegs
@@ -3258,6 +3335,8 @@
     }
     const back = ev ? '#/termin/' + ev.id : id ? '#/gameday/' + id : '#/gameday';
     const html = (ev ? '<div class="notice ev-link">' + icon('calendar') + '<div><b>Für ' + esc(eventLabel(ev)) + '</b><br>„Für Termin festlegen“ speichert den Plan und trägt ihn direkt im Spiel ein.</div></div>' : '') +
+      (gdWork.copyOf ? '<div class="notice">' + icon('copy') + '<div><b>Eigene Kopie</b><br>Der Plan ist von ' + esc(firstName(gdWork.copyOf) || gdWork.copyOf) +
+        '. Du bearbeitest eine Kopie in „Mein Bereich“ – das Original bleibt unverändert.</div></div>' : '') +
       '<form class="form" id="gd-form" novalidate><div class="form-error" id="form-error" role="alert" tabindex="-1" hidden></div>' +
       '<section class="form-group"><label class="field"><span>Titel *</span><input name="title" maxlength="120" autocomplete="off" value="' + esc(g.title) + '"></label>' +
       '<label class="field"><span>Gegner</span><input name="opponent" maxlength="80" autocomplete="off" placeholder="optional" value="' + esc(g.opponent) + '"></label>' +
@@ -3269,7 +3348,7 @@
       '<div class="form-actions"><button class="btn" type="button" data-action="gd-cancel">Abbrechen</button>' +
       '<button class="btn btn-primary" type="submit">' + icon('check') + (ev ? 'Für Termin festlegen' : 'Speichern') + '</button></div></form>';
     return {
-      title: gdWork.isNew ? 'Neuer Game-Day-Plan' : 'Plan bearbeiten', subtitle: 'Game Day', back, html, docTitle: 'Game-Day-Baukasten',
+      title: gdWork.isNew ? 'Neuer Game-Day-Plan' : gdWork.copyOf ? 'Kopie bearbeiten' : 'Plan bearbeiten', subtitle: 'Game Day', back, html, docTitle: 'Game-Day-Baukasten',
       cloudRefresh: evId && !ev ? ['events'] : false,
       on: { 'gd-cancel': () => { gdWork = null; go(back); } },
       mount(root) {
@@ -3400,8 +3479,8 @@
         },
         'pb-link': () => sharePlayLink(p, link),
         'pb-text': () => shareText(p.name, playText(p)),
-        'pb-teamshare': () => shareToTeam('plays', p.id),
-        'pb-unshare': () => unshareFromTeam('plays', p, () => { if (p.team) goBack('#/team/inhalte'); }),
+        'pb-teamshare': () => shareOwn('plays', p.id),
+        'pb-unshare': () => unshareFromTeam('plays', p, () => { if (p.team) goBack('#/team/spielzuege'); }),
         'pb-file': () => shareOrDownload('spielzug-' + slug(p.name) + '.json', exportJson('plays', { customPlays: [Object.assign(stripPlay(p), { updatedAt: p.updatedAt })] }), p.name),
         'pb-code': () => showTextSheet('Code für js/plays.js', playCode(p),
           'So sehen alle Spieler und Coaches den Spielzug: In deinem GitHub-Repository die Datei <code>js/plays.js</code> öffnen, diesen Code direkt unter der Zeile <code>window.CL_PLAYS = [</code> einfügen und speichern (Commit).'),
@@ -3931,7 +4010,7 @@
     drills: { key: 'customDrills', norm: normalizeDrill, rebuild: () => rebuildIndex(), label: ['eigener Drill', 'eigene Drills'] },
     plays: { key: 'customPlays', norm: normalizePlay, rebuild: () => rebuildPlays(), label: ['eigener Spielzug', 'eigene Spielzüge'] },
     trainings: { key: 'trainings', norm: normalizeTraining, rebuild: () => {}, label: ['Training', 'Trainings'], private: true },
-    gameplans: { key: 'gamePlans', norm: normalizeGamePlan, rebuild: () => {}, label: ['Game-Day-Plan', 'Game-Day-Pläne'], private: true, optional: true }
+    gameplans: { key: 'gamePlans', norm: normalizeGamePlan, rebuild: () => {}, label: ['Game-Day-Plan', 'Game-Day-Pläne'], optional: true }
   };
   /** Was zuletzt mit der Datenbank abgeglichen wurde (id → JSON). null = noch nicht geladen. */
   const synced = { drills: null, plays: null, trainings: null, gameplans: null, fav: null };
@@ -4127,7 +4206,17 @@
   }
 
   /* ---------- Game-Day-Pläne ---------- */
-  const getGamePlan = (id) => state.gamePlans.find((g) => g.id === id) || null;
+  /** Eigener Plan (custom, evtl. auch im Team geteilt) oder ein im Team geteilter Plan (team) */
+  function getGamePlan(id) {
+    const t = teamData.gameplans.find((g) => g.id === id) || null;
+    const own = state.gamePlans.find((g) => g.id === id);
+    if (own) return Object.assign({}, own, { custom: true, shared: !!(t && t.authorId === myUid()) });
+    return t ? Object.assign({}, t, { team: true }) : null;
+  }
+  const myGamePlans = () => state.gamePlans.map((g) => getGamePlan(g.id)).filter(Boolean).sort((a, b) => b.updatedAt - a.updatedAt);
+  /** Im Team geteilte Pläne, die nicht (mehr) in „Mein Bereich“ liegen */
+  const teamPlansOthers = () => teamData.gameplans.filter((g) => !state.gamePlans.some((x) => x.id === g.id))
+    .map((g) => getGamePlan(g.id)).filter(Boolean).sort((a, b) => (b.sharedAt || 0) - (a.sharedAt || 0));
   const gdBlock = (title) => GD_BLOCKS.find((b) => b.title === title) || GD_BLOCKS[GD_BLOCKS.length - 1];
   /** Spielzüge eines Plans (für Termin-Karte, Teilen und Zählen) */
   function playsOfPlan(g) {
@@ -4167,7 +4256,7 @@
   /** Game-Day-Plan in einen Spiel-Termin übernehmen (null = entfernen) */
   function setEventGame(ev, g) {
     const data = g
-      ? { gameJson: JSON.stringify(Object.assign({}, g, { updatedAt: Date.now() })), gameBy: myName(), plays: playsOfPlan(g), updatedAt: Date.now() }
+      ? { gameJson: JSON.stringify(normalizeGamePlan(Object.assign({}, g, { updatedAt: Date.now() }))), gameBy: myName(), plays: playsOfPlan(g), updatedAt: Date.now() }
       : { gameJson: '', gameBy: '', plays: [], updatedAt: Date.now() };
     cloud.driver.db.update(teamPath('events/' + ev.id), data).catch(writeError);
   }
@@ -4203,17 +4292,20 @@
       }
     });
   }
-  /** Im Spiel-Termin: gespeicherten Plan wählen oder neu erstellen */
+  /** Im Spiel-Termin: eigenen oder im Team geteilten Plan wählen – oder neu erstellen */
   function pickGamePlanFor(ev) {
-    const gs = state.gamePlans.slice().sort((a, b) => b.updatedAt - a.updatedAt);
+    const gs = myGamePlans();
+    const tp = teamPlansOthers();
+    const row = (g, extra) => '<button class="menu-item" type="button" data-gd-pick="' + esc(g.id) + '">' + icon('goal') + '<span>' + esc(g.title) +
+      '<small>' + esc([extra, g.opponent ? 'gegen ' + g.opponent : '', gdCounts(g)].filter(Boolean).join(' · ')) + '</small></span></button>';
     openSheet({
       title: 'Game-Day-Plan für ' + fmtDateShort(ev.date),
-      tall: gs.length > 3,
+      tall: gs.length + tp.length > 3,
       body: '<div class="menu-list"><button class="menu-item" type="button" data-gd-new>' + icon('blocks') + '<span>Neuen Plan erstellen<small>Im Game-Day-Baukasten – „Für Termin festlegen“ übernimmt ihn direkt</small></span></button></div>' +
         '<p class="sheet-sub">Meine Game-Day-Pläne</p>' +
-        (gs.length ? '<div class="menu-list">' + gs.map((g) => '<button class="menu-item" type="button" data-gd-pick="' + g.id + '">' + icon('goal') + '<span>' + esc(g.title) +
-          '<small>' + esc([g.opponent ? 'gegen ' + g.opponent : '', gdCounts(g)].filter(Boolean).join(' · ')) + '</small></span></button>').join('') + '</div>'
-          : '<p class="small muted">Noch keine gespeicherten Pläne. Erstelle einen im Playbook unter „Game Day“.</p>'),
+        (gs.length ? '<div class="menu-list">' + gs.map((g) => row(g, '')).join('') + '</div>'
+          : '<p class="small muted">Noch keine eigenen Pläne. Du baust sie in „Mein Bereich“ unter „Game Day“.</p>') +
+        (tp.length ? '<p class="sheet-sub">Im Team geteilt</p><div class="menu-list">' + tp.map((g) => row(g, 'von ' + (firstName(g.authorName) || 'Team'))).join('') + '</div>' : ''),
       onMount(el) {
         el.addEventListener('click', (e) => {
           if (e.target.closest('[data-gd-new]')) { closeSheet(() => go('#/gameday/neu?ev=' + ev.id)); return; }
@@ -4336,7 +4428,7 @@
     if (isObj(d.rsvp)) {
       Object.keys(d.rsvp).forEach((u) => {
         const r = d.rsvp[u];
-        if (isId(u) && r && (r.s === 'yes' || r.s === 'no')) rsvp[u] = { s: r.s, c: str(r.c, 200), n: str(r.n, 60), t: Number(r.t) || 0 };
+        if (isId(u) && r && (r.s === 'yes' || r.s === 'no' || r.s === 'maybe')) rsvp[u] = { s: r.s, c: str(r.c, 200), n: str(r.n, 60), t: Number(r.t) || 0 };
       });
     }
     let plan = null;
@@ -4678,7 +4770,7 @@
     if (metaChanged) writeLocal();
   }
 
-  function teamList(kind) { return kind === 'drills' ? teamData.drills : teamData.plays; }
+  function teamList(kind) { return kind === 'drills' ? teamData.drills : kind === 'gameplans' ? teamData.gameplans : teamData.plays; }
   function updateSharedCopy(kind, x, json) {
     if (!inTeam()) return;
     const t = teamList(kind).find((y) => y.id === x.id);
@@ -4716,6 +4808,8 @@
     cloud.teamLoaded = false;
     teamData.drills = [];
     teamData.plays = [];
+    teamData.gameplans = [];
+    teamData.gpDenied = false;
     extraDrills = new Map();
   }
   function rebuildExtra() {
@@ -4790,6 +4884,18 @@
           teamData.plays = docs.map(teamItem(normalizePlay)).filter(Boolean);
           cloudChanged('plays');
         }, err));
+        // Game-Day-Pläne: Fehlen die neuen Regeln noch, bleibt der Rest des Teams nutzbar
+        teamSubs.push(db.watchCol(base + '/gameplans', null, (docs) => {
+          if (!still()) return;
+          teamData.gameplans = docs.map(teamItem(normalizeGamePlan)).filter(Boolean);
+          teamData.gpDenied = false;
+          cloudChanged('gameplans');
+        }, (e) => {
+          if (!still()) return;
+          console.warn('Team-Game-Day-Pläne (Regeln aktualisiert?):', e);
+          teamData.gpDenied = true;
+          cloudChanged('gameplans');
+        }));
         teamSubs.push(db.watchCol(base + '/events', { where: ['date', '>=', since] }, (docs) => {
           if (!still()) return;
           cloud.events = docs.map(normalizeEvent).filter(Boolean).sort(byEv);
@@ -4813,7 +4919,7 @@
       cloud.driver.db.set('users/' + cloud.user.uid, { teams, activeTeam: teams[0] || '', updatedAt: Date.now() }, true).catch(writeError);
     }
     if (!deliberate) toast(name ? 'Du bist nicht mehr Mitglied von „' + name + '“.' : 'Du bist nicht mehr Mitglied dieses Teams.');
-    cloudChanged('auth', 'drills', 'plays', 'events');
+    cloudChanged('auth', 'drills', 'plays', 'gameplans', 'events');
   }
 
   /* ---------- Team: erstellen, beitreten, verlassen ---------- */
@@ -4882,6 +4988,7 @@
   }
 
   /* ---------- Teilen im Team ---------- */
+  const GP_RULES_MSG = 'Game-Day-Pläne lassen sich erst teilen, wenn die Admin-Person die neuen Datenbank-Regeln in Firebase veröffentlicht hat.';
   function shareToTeam(kind, id) {
     if (!inTeam()) return;
     const own = state[PRIV_KINDS[kind].key].find((x) => x.id === id);
@@ -4889,16 +4996,19 @@
     const now = Date.now();
     cloud.driver.db.set(teamPath(kind + '/' + id), {
       data: JSON.stringify(own), authorId: cloud.user.uid, authorName: myName(), sharedAt: now, updatedAt: now
-    }).catch(writeError);
-    toast('Mit „' + cloud.team.name + '“ geteilt – alle im Team sehen es jetzt.');
+    }).catch((e) => {
+      if (kind === 'gameplans' && e && e.code === 'permission-denied') toast(GP_RULES_MSG);
+      else writeError(e);
+    });
+    toast('Mit „' + cloud.team.name + '“ geteilt – alle sehen es jetzt im Team-Bereich.');
   }
   async function unshareFromTeam(kind, item, after) {
     const own = item.custom || item.authorId === cloud.user.uid;
     const ok = await confirmDialog({
       title: own ? 'Nicht mehr mit dem Team teilen?' : 'Aus dem Team entfernen?',
       text: own
-        ? '„' + item.name + '“ verschwindet aus dem Team-Bereich. In deinem privaten Bereich bleibt es erhalten.'
-        : '„' + item.name + '“ wird für alle im Team entfernt. ' + (item.authorName || 'Die Person') + ' behält die eigene Version.',
+        ? '„' + (item.name || item.title) + '“ verschwindet aus dem Team-Bereich. In „Mein Bereich“ bleibt es erhalten.'
+        : '„' + (item.name || item.title) + '“ wird für alle im Team entfernt. ' + (item.authorName || 'Die Person') + ' behält die eigene Version.',
       ok: 'Entfernen',
       danger: !own
     });
@@ -4908,7 +5018,9 @@
     if (after) after();
   }
 
-  /* ---------- Termine: An-/Abmelden ---------- */
+  /* ---------- Termine: An-/Abmelden (Dabei, Vielleicht, Nicht dabei) ---------- */
+  const RSVP_ICON = { yes: 'check', maybe: 'maybe', no: 'x' };
+  const RSVP_LABEL = { yes: 'Dabei', maybe: 'Vielleicht', no: 'Nicht dabei' };
   function setRsvp(evId, s, comment, forUid) {
     const ev = getEvent(evId);
     if (!ev || !inTeam()) return;
@@ -4926,15 +5038,16 @@
     if (forUid) { toast('Gespeichert'); return; }
     if (s === 'yes' && comment == null) toast('Zugesagt – bis dann! 🥍');
     if (s === 'no' && comment == null) toast('Abgesagt', { action: 'Grund angeben', onAction: () => openRsvpComment(evId) });
+    if (s === 'maybe' && comment == null) toast('Vielleicht – sag Bescheid, sobald du es weisst.', { action: 'Kommentar', onAction: () => openRsvpComment(evId) });
   }
   function openRsvpComment(evId) {
     const ev = getEvent(evId);
     const cur = ev && ev.rsvp[cloud.user.uid];
     if (!cur) return;
     openSheet({
-      title: cur.s === 'no' ? 'Grund für die Absage' : 'Kommentar zur Zusage',
+      title: cur.s === 'no' ? 'Grund für die Absage' : cur.s === 'maybe' ? 'Kommentar zu „Vielleicht“' : 'Kommentar zur Zusage',
       body: '<label class="field"><span>' + (cur.s === 'no' ? 'Grund (optional, sieht das Team)' : 'Kommentar (optional, sieht das Team)') + '</span>' +
-        '<input id="rsvp-c" maxlength="200" autocomplete="off" placeholder="' + (cur.s === 'no' ? 'z. B. krank, Arbeit, Ferien' : 'z. B. komme 10 Min. später') + '" value="' + esc(cur.c) + '"></label>',
+        '<input id="rsvp-c" maxlength="200" autocomplete="off" placeholder="' + (cur.s === 'no' ? 'z. B. krank, Arbeit, Ferien' : cur.s === 'maybe' ? 'z. B. weiss ich am Mittwoch' : 'z. B. komme 10 Min. später') + '" value="' + esc(cur.c) + '"></label>',
       foot: '<button class="btn" type="button" data-sheet-close>Abbrechen</button><button class="btn btn-primary" type="button" data-rsvp-save>Speichern</button>',
       onMount(el) {
         const inp = el.querySelector('#rsvp-c');
@@ -4946,20 +5059,21 @@
     });
   }
 
-  /** Wer kommt? → { yes, no, open } mit Name und Positionen aus dem Profil */
+  /** Wer kommt? → { yes, maybe, no, open } mit Name und Positionen aus dem Profil */
   function rosterOf(ev) {
     const yes = [];
+    const maybe = [];
     const no = [];
     const open = [];
     Object.keys(ev.rsvp).forEach((u) => {
       const r = ev.rsvp[u];
       const m = memberById(u);
       const entry = { uid: u, name: m ? m.name : r.n || 'Ehemaliges Mitglied', positions: m ? m.positions : [], role: m ? m.role : '', comment: r.c };
-      (r.s === 'yes' ? yes : no).push(entry);
+      (r.s === 'yes' ? yes : r.s === 'maybe' ? maybe : no).push(entry);
     });
     cloud.members.forEach((m) => { if (!ev.rsvp[m.uid]) open.push({ uid: m.uid, name: m.name, positions: m.positions, role: m.role, comment: '' }); });
-    [yes, no, open].forEach((l) => l.sort(byName));
-    return { yes, no, open };
+    [yes, maybe, no, open].forEach((l) => l.sort(byName));
+    return { yes, maybe, no, open };
   }
   function tallyText(list) {
     const parts = Object.keys(PLAYER_POS).map((p) => {
@@ -5180,6 +5294,7 @@
       return lock(Object.assign(base, {
         html: '<section class="hero">' + FIELD + '<div class="hero-logo">' + logo() + '</div><div class="hero-text"><div class="hero-kicker">' + esc(state.settings.teamName) + '</div><h2>Nur für Team-Mitglieder</h2></div></section>' +
           sectionCard('Mit deinem Konto siehst du', 'users', '<ul class="checks"><li>alle Drills und den Trainingsplaner</li><li>das Playbook mit allen Spielzügen</li>' +
+            '<li>„Mein Bereich“ mit dem Baukasten für eigene Drills und Game-Day-Pläne</li>' +
             '<li>Termine, An- und Abmeldung und alles, was dein Team teilt</li></ul>') +
           '<div class="btn-row"><a class="btn btn-primary btn-lg" href="#/profil" data-action="go-login">' + icon('user') + 'Anmelden oder Profil erstellen</a></div>' +
           '<p class="small muted center">Neue Profile werden zuerst von der Admin-Person freigegeben.</p>',
@@ -5545,7 +5660,7 @@
   }
 
   function viewProfile() {
-    const base = { title: 'Profil', docTitle: 'Profil', tab: 'tm-profile', cloudRefresh: true, actions: [{ href: '#/einstellungen', icon: 'settings', label: 'Einstellungen' }] };
+    const base = { title: 'Profil', docTitle: 'Profil', tab: 'my-profile', cloudRefresh: true, actions: [{ href: '#/einstellungen', icon: 'settings', label: 'Einstellungen' }] };
     const st = cloudStateView(base);
     if (st) return st;
     if (!cloud.user) return viewAuth(base);
@@ -5569,8 +5684,7 @@
     }
     html += '<div class="section-title"><span>Mein Bereich</span><span class="small">' + icon('eyeOff') + ' privat</span></div>' +
       '<section class="card menu-card"><div class="menu-list">' +
-      row('#/drills?src=mine', 'drills', 'Meine Drills', 'Selbst erfasst oder angepasst', ownDrills) +
-      row('#/playbook?src=mine', 'book', 'Meine Spielzüge', 'Selbst gezeichnet', state.customPlays.length) +
+      row('#/mein', 'blocks', 'Baukasten & meine Inhalte', 'Drills, Spielzüge, Game-Day-Pläne – nur für dich', ownDrills + state.customPlays.length + state.gamePlans.length) +
       row('#/favoriten', 'star', 'Favoriten', 'Gemerkte Drills und Spielzüge', favN) +
       row('#/trainings', 'clipboard', 'Meine Trainings', 'Gespeicherte Pläne', state.trainings.length) +
       '</div></section>';
@@ -5648,7 +5762,7 @@
     const mine = ev.rsvp[cloud.user.uid];
     const st = mine ? mine.s : '';
     const b = (s, ic, label) => '<button type="button" class="rq rq-' + s + (st === s ? ' is-on' : '') + '" data-action="rsvp" data-id="' + ev.id + '" data-s="' + s + '" aria-pressed="' + (st === s) + '" aria-label="' + label + '" title="' + label + '">' + icon(ic) + '</button>';
-    return '<div class="rsvp-quick" role="group" aria-label="An- oder abmelden">' + b('yes', 'check', 'Zusagen') + b('no', 'x', 'Absagen') + '</div>';
+    return '<div class="rsvp-quick" role="group" aria-label="An- oder abmelden">' + b('yes', 'check', 'Zusagen') + b('maybe', 'maybe', 'Vielleicht') + b('no', 'x', 'Absagen') + '</div>';
   }
 
   function eventCard(ev, highlight) {
@@ -5664,12 +5778,12 @@
       '<div class="meta"><span>' + WD[d.getDay()] + (ev.time ? ' · ' + ev.time + '–' + evEnd(ev) : '') + '</span>' + (ev.place ? '<span>' + icon('pin') + esc(ev.place) + '</span>' : '') + '</div>' +
       '<div class="meta">' + (isGame(ev) ? '<span class="badge badge-game">' + icon('goal') + 'Spiel' + (ev.opponent ? ' · ' + esc(ev.opponent) : '') + '</span>' : '') +
       (ev.cancelled ? '<span class="badge badge-danger">Abgesagt</span>'
-        : '<span class="att-mini"><b>' + ro.yes.length + '</b> dabei · ' + ro.no.length + ' nicht · ' + ro.open.length + ' offen</span>') +
+        : '<span class="att-mini"><b>' + ro.yes.length + '</b> dabei · ' + (ro.maybe.length ? ro.maybe.length + ' vielleicht · ' : '') + ro.no.length + ' nicht · ' + ro.open.length + ' offen</span>') +
       (mineIsResp ? '<span class="badge badge-custom">' + icon('flag') + 'Du leitest</span>' : resp ? '<span>' + icon('flag') + esc(firstName(resp)) + '</span>' : '') +
       (!mineIsResp && isEvCoach(ev) ? '<span class="badge badge-custom">' + icon('users') + 'Du coachst</span>' : '') +
       (isGame(ev) ? (ev.game ? '<span>' + icon('clipboard') + 'Game-Plan</span>' : ev.plays.length ? '<span>' + icon('layers') + plural(ev.plays.length, 'Spielzug', 'Spielzüge') + '</span>' : '')
         : ev.plan ? '<span>' + icon('clipboard') + 'Plan</span>' : '') + '</div></div>' +
-      (ev.cancelled || past ? (mine ? '<span class="rsvp-state rs-' + mine.s + '">' + icon(mine.s === 'yes' ? 'check' : 'x') + '</span>' : '') : rsvpQuick(ev)) +
+      (ev.cancelled || past ? (mine ? '<span class="rsvp-state rs-' + mine.s + '" title="' + RSVP_LABEL[mine.s] + '">' + icon(RSVP_ICON[mine.s]) + '</span>' : '') : rsvpQuick(ev)) +
       '</article>';
   }
 
@@ -5726,7 +5840,7 @@
   }
   function attGroup(title, kind, list, canEdit) {
     if (!list.length) return '';
-    return '<div class="att-group"><h3 class="att-h att-h-' + kind + '">' + icon(kind === 'yes' ? 'check' : kind === 'no' ? 'x' : 'clock') + esc(title) + '<span class="count">' + list.length + '</span></h3>' +
+    return '<div class="att-group"><h3 class="att-h att-h-' + kind + '">' + icon(kind === 'open' ? 'clock' : RSVP_ICON[kind]) + esc(title) + '<span class="count">' + list.length + '</span></h3>' +
       '<ul class="att-list">' + list.map((x) => attRow(x, kind, canEdit)).join('') + '</ul></div>';
   }
 
@@ -5755,7 +5869,7 @@
     const me = cloud.user.uid;
     const mine = ev.rsvp[me];
     const ro = rosterOf(ev);
-    [ro.yes, ro.no, ro.open].forEach((l) => l.forEach((x) => { x.evCoach = isEvCoach(ev, x.uid); x.lead = x.uid === ev.responsibleId; }));
+    [ro.yes, ro.maybe, ro.no, ro.open].forEach((l) => l.forEach((x) => { x.evCoach = isEvCoach(ev, x.uid); x.lead = x.uid === ev.responsibleId; }));
     const isResp = ev.responsibleId === me;
     const coach = isCoachRole();
     const canPlan = isResp || coach;
@@ -5769,18 +5883,19 @@
       (isGame(ev) && ev.opponent ? '<p class="ev-series ev-opp">' + icon('shield') + 'Gegner: ' + esc(ev.opponent) + '</p>' : '') +
       (ev.place ? '<a class="ev-place" href="' + esc(mapsUrl(ev.place)) + '" target="_blank" rel="noopener" title="In Google Maps öffnen">' + icon('pin') + '<span>' + esc(ev.place) + '</span>' + icon('external', 'ext') + '</a>' : '') +
       (ev.seriesInfo ? '<p class="ev-series">' + icon('refresh') + esc(ev.seriesInfo) + '</p>' : '') +
+      '<p class="ev-series ev-lead">' + icon('flag') + (resp ? '<span>Leitung: ' + esc(resp) + '</span>' : '<span class="muted">Leitung: noch offen</span>') + '</p>' +
       (ev.coaches.length || coach
         ? '<p class="ev-series ev-coaches">' + icon('users') + (ev.coaches.length ? '<span>' + (ev.coaches.length > 1 ? 'Coaches: ' : 'Coach: ') + esc(coachNamesOf(ev).join(', ')) + '</span>' : '<span class="muted">Noch kein Coach eingeteilt</span>') +
           (coach ? '<button class="link-btn" type="button" data-action="ev-coaches">' + (ev.coaches.length ? 'Ändern' : 'Coach hinzufügen') + '</button>' : '') + '</p>'
         : '') +
-      '<div class="facts">' + fact('users', String(ro.yes.length), 'Dabei') + fact('x', String(ro.no.length), 'Nicht dabei') +
-      fact('clock', String(ro.open.length), 'Offen') + fact('flag', resp ? firstName(resp) : 'offen', 'Leitung') + '</div></section>';
+      '<div class="facts ev-facts">' + fact('check', String(ro.yes.length), 'Dabei') + fact('maybe', String(ro.maybe.length), 'Vielleicht') +
+      fact('x', String(ro.no.length), 'Nicht dabei') + fact('clock', String(ro.open.length), 'Offen') + '</div></section>';
     if (ev.note) html += sectionCard('Info', 'note', '<p>' + nl2br(ev.note) + '</p>', 'notes');
     if (!ev.cancelled && !past) {
       const st = mine ? mine.s : '';
       html += '<section class="card rsvp-card"><h2 class="sec-h">' + icon('users') + 'Bist du dabei?</h2><div class="rsvp-big">' +
-        '<button type="button" class="rsvp-btn rsvp-yes' + (st === 'yes' ? ' is-on' : '') + '" data-action="rsvp" data-id="' + ev.id + '" data-s="yes" aria-pressed="' + (st === 'yes') + '">' + icon('check') + '<span>Dabei</span></button>' +
-        '<button type="button" class="rsvp-btn rsvp-no' + (st === 'no' ? ' is-on' : '') + '" data-action="rsvp" data-id="' + ev.id + '" data-s="no" aria-pressed="' + (st === 'no') + '">' + icon('x') + '<span>Nicht dabei</span></button></div>' +
+        ['yes', 'maybe', 'no'].map((s) => '<button type="button" class="rsvp-btn rsvp-' + s + (st === s ? ' is-on' : '') + '" data-action="rsvp" data-id="' + ev.id + '" data-s="' + s + '" aria-pressed="' + (st === s) + '">' +
+          icon(RSVP_ICON[s]) + '<span>' + RSVP_LABEL[s] + '</span></button>').join('') + '</div>' +
         (mine
           ? '<p class="small muted rsvp-note">' + (mine.c ? '„' + esc(mine.c) + '“ · ' : '') + '<button class="link-btn" type="button" data-action="rsvp-comment">' + (mine.c ? 'Ändern' : mine.s === 'no' ? 'Grund angeben' : 'Kommentar hinzufügen') + '</button>' +
             ' · <button class="link-btn" type="button" data-action="rsvp-clear">Antwort zurücknehmen</button></p>'
@@ -5790,7 +5905,7 @@
     // Anmeldungen
     html += '<section class="card att-card"><h2 class="sec-h">' + icon('list') + 'Anmeldungen</h2>' +
       (ro.yes.length ? '<p class="att-tally">' + esc(tallyText(ro.yes)) + '</p>' : '') +
-      attGroup('Dabei', 'yes', ro.yes, coach) + attGroup('Nicht dabei', 'no', ro.no, coach) + attGroup('Noch offen', 'open', ro.open, coach) +
+      attGroup('Dabei', 'yes', ro.yes, coach) + attGroup('Vielleicht', 'maybe', ro.maybe, coach) + attGroup('Nicht dabei', 'no', ro.no, coach) + attGroup('Noch offen', 'open', ro.open, coach) +
       (coach ? '<p class="hint">' + icon('edit') + 'Als Coach kannst du Antworten für andere eintragen – Name antippen.</p>' : '') + '</section>';
     // Spiel: Spielzüge aus dem Playbook
     if (isGame(ev) && !ev.cancelled) html += gamePlaysHtml(ev, coach);
@@ -5817,7 +5932,8 @@
           '<h2>Fokus ' + esc(FOCUS_INFO[r.focus].label) + '</h2></div>' +
           '<button class="btn btn-sm" type="button" data-action="sug-roll">' + icon('dice') + 'Neu</button></div>' +
           '<p class="small">' + esc(sug.info.reason) + '</p>' +
-          (sug.players.length ? '<p class="small muted">Zusagen: ' + esc(tallyText(sug.players)) + '</p>' : '') +
+          (sug.players.length ? '<p class="small muted">Zusagen: ' + esc(tallyText(sug.players)) + (sug.roster.maybe.length ? ' · ' + sug.roster.maybe.length + ' vielleicht (nicht eingerechnet)' : '') + '</p>'
+            : sug.roster.maybe.length ? '<p class="small muted">' + sug.roster.maybe.length + ' vielleicht – noch nicht eingerechnet</p>' : '') +
           '<div class="meta"><span>' + icon('clock') + fmtMin(planTotal(r.items)) + '</span><span>' + icon('list') + plural(countDrills(r.items), 'Drill', 'Drills') + '</span></div>' +
           r.warnings.map((w) => '<div class="notice warn">' + icon('warn') + '<div>' + esc(w) + '</div></div>').join('') +
           mixHtml(r.items) +
@@ -5909,7 +6025,7 @@
           const g = normalizeGamePlan(Object.assign({}, ev.game, { id: getGamePlan(ev.game.id) ? 'g' + uid() : ev.game.id, createdAt: Date.now(), updatedAt: Date.now() }));
           state.gamePlans.push(g);
           save();
-          toast('In „Meine Game-Day-Pläne“ gespeichert', { action: 'Öffnen', onAction: () => go('#/gameday/' + g.id) });
+          toast('In „Mein Bereich“ gespeichert', { action: 'Öffnen', onAction: () => { lastTab = 'my-gameday'; go('#/gameday/' + g.id); } });
         },
         'game-clear': async () => {
           const ok = await confirmDialog({ title: 'Game-Day-Plan entfernen?', text: 'Der Plan „' + ev.game.title + '“ wird aus diesem Spiel entfernt. In „Meine Game-Day-Pläne“ bleibt er erhalten.', ok: 'Entfernen', danger: true });
@@ -5979,6 +6095,7 @@
             title: (m ? m.name : 'Mitglied') + ' · ' + fmtDateShort(ev.date),
             body: '<div class="menu-list">' +
               '<button class="menu-item" type="button" data-set-s="yes">' + icon('check') + '<span>Dabei' + (cur && cur.s === 'yes' ? '<small>Aktuelle Antwort</small>' : '') + '</span></button>' +
+              '<button class="menu-item" type="button" data-set-s="maybe">' + icon('maybe') + '<span>Vielleicht' + (cur && cur.s === 'maybe' ? '<small>Aktuelle Antwort</small>' : '') + '</span></button>' +
               '<button class="menu-item" type="button" data-set-s="no">' + icon('x') + '<span>Nicht dabei' + (cur && cur.s === 'no' ? '<small>Aktuelle Antwort</small>' : '') + '</span></button>' +
               '<button class="menu-item" type="button" data-set-s="">' + icon('clock') + '<span>Offen (keine Antwort)' + (!cur ? '<small>Aktuell</small>' : '') + '</span></button></div>',
             onMount(sh) {
@@ -6075,7 +6192,9 @@
       opt('__new', 'Neu erstellen (Game-Day-Baukasten)', '') +
       (state.gamePlans.length ? '<optgroup label="Meine Game-Day-Pläne">' + state.gamePlans.slice().sort((a, b) => b.updatedAt - a.updatedAt)
         .map((g) => opt('g:' + g.id, g.title + (g.opponent ? ' · ' + g.opponent : ''), '')).join('') + '</optgroup>' : '') +
-      '</select><small>Ein Game-Day-Plan bringt seine Spielzüge und Bausteine mit. Erstellen kannst du ihn auch im Playbook unter „Game Day“.</small></label>' +
+      (teamPlansOthers().length ? '<optgroup label="Im Team geteilt">' + teamPlansOthers()
+        .map((g) => opt('g:' + g.id, g.title + ' · von ' + (firstName(g.authorName) || 'Team'), '')).join('') + '</optgroup>' : '') +
+      '</select><small>Ein Game-Day-Plan bringt seine Spielzüge und Bausteine mit. Bauen kannst du ihn auch in „Mein Bereich“ unter „Game Day“.</small></label>' +
       '<div class="field k-game" id="ev-plays-field"><span>Spielzüge aus dem Playbook</span><div id="ev-plays" class="ev-plays"></div>' +
       '<div><button class="btn btn-sm" type="button" id="ev-plays-btn">' + icon('layers') + 'Spielzüge wählen</button></div>' +
       '<small>Alle im Team sehen die gewählten Spielzüge im Termin und können sie Schritt für Schritt anschauen.</small></div>' +
@@ -6255,7 +6374,7 @@
           const gNew = game && gSel === '__new';
           let gPlan = null;
           if (gSel.indexOf('g:') === 0) gPlan = getGamePlan(gSel.slice(2));
-          if (gPlan) Object.assign(data, { gameJson: JSON.stringify(gPlan), gameBy: myName(), plays: playsOfPlan(gPlan) });
+          if (gPlan) Object.assign(data, { gameJson: JSON.stringify(normalizeGamePlan(gPlan)), gameBy: myName(), plays: playsOfPlan(gPlan) });
           else if (gSel === '' && ev && ev.game) Object.assign(data, { gameJson: '', gameBy: '' });
           else if (gSel === '__keep' && ev && ev.game) data.plays = ev.plays;
           const buildNew = planSel === '__new';
@@ -6380,21 +6499,212 @@
     });
   }
 
-  function viewTeamContent() {
-    const base = { title: 'Geteilt', docTitle: 'Geteilt im Team', tab: 'tm-content', actions: [SETTINGS_ACTION], cloudRefresh: true };
+  /* ---------- Mein Bereich: eigener Baukasten, nur für die Person sichtbar ---------- */
+  const myDrillList = () => state.customDrills.map((d) => getDrill(d.id)).filter(Boolean).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  const myPlayList = () => state.customPlays.map((p) => getPlay(p.id)).filter(Boolean).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  const ownLookup = (kind, id) => (kind === 'drills' ? getDrill(id) : kind === 'plays' ? getPlay(id) : getGamePlan(id));
+  function shareOwn(kind, id) {
+    if (!inTeam()) { toast('Zum Teilen musst du in einem Team sein – siehe Rubrik Team.'); return; }
+    if (kind === 'gameplans' && teamData.gpDenied) { toast(GP_RULES_MSG); return; }
+    shareToTeam(kind, id);
+  }
+  /** Eigener Eintrag in der Detailansicht: privat oder im Team – mit Knopf zum Teilen */
+  function shareStrip(kind, x) {
+    if (!x || !x.custom) return '';
+    if (!inTeam()) {
+      return '<div class="share-strip">' + icon('eyeOff') + '<div><b>Nur für dich sichtbar</b><small>Liegt in „Mein Bereich“. Teilen kannst du, sobald du in einem Team bist.</small></div></div>';
+    }
+    const btn = (action, cls, label) => '<button class="btn btn-sm' + cls + '" type="button" data-action="' + action + '" data-kind="' + kind + '" data-id="' + esc(x.id) + '">' + label + '</button>';
+    return x.shared
+      ? '<div class="share-strip is-shared">' + icon('users') + '<div><b>Im Team geteilt</b><small>Alle in „' + esc(cloud.team.name) + '“ sehen ihn im Team-Bereich. Deine Änderungen übernimmt das Team automatisch.</small></div>' +
+        btn('own-unshare', '', 'Nicht mehr teilen') + '</div>'
+      : '<div class="share-strip">' + icon('eyeOff') + '<div><b>Nur für dich sichtbar</b><small>Liegt in „Mein Bereich“. Geteilt erscheint er im Team-Bereich.</small></div>' +
+        btn('own-share', ' btn-primary', icon('users') + 'Mit Team teilen') + '</div>';
+  }
+  /** Listeneintrag in „Mein Bereich“: Karte plus Zeile mit Status und Teilen-Knopf */
+  function mineItem(kind, x, card) {
+    let foot;
+    if (x.modified) foot = '<span class="share-state">' + icon('eyeOff') + 'Angepasster Standard-Drill · nur für dich</span>';
+    else if (!inTeam()) foot = '<span class="share-state">' + icon('eyeOff') + 'Privat</span>';
+    else if (x.shared) {
+      foot = '<span class="share-state is-shared">' + icon('users') + 'Im Team geteilt</span>' +
+        '<button class="link-btn" type="button" data-action="own-unshare" data-kind="' + kind + '" data-id="' + esc(x.id) + '">Nicht mehr teilen</button>';
+    } else {
+      foot = '<span class="share-state">' + icon('eyeOff') + 'Privat</span>' +
+        '<button class="btn btn-sm" type="button" data-action="own-share" data-kind="' + kind + '" data-id="' + esc(x.id) + '">' + icon('users') + 'Mit Team teilen</button>';
+    }
+    return '<div class="mine-item">' + card + '<div class="mine-foot">' + foot + '</div></div>';
+  }
+  function mineHead(title, text) {
+    return '<div class="team-strip mine-strip">' + (cloud.profile ? avatar(cloud.profile.name) : '<span class="mine-ic">' + icon('user') + '</span>') +
+      '<div><b>' + esc(title) + '</b><small>' + icon('eyeOff') + esc(text) + '</small></div></div>';
+  }
+
+  function viewMine() {
+    const drills = myDrillList();
+    const plays = myPlayList();
+    const plans = myGamePlans();
+    const favN = state.favorites.filter((id) => getDrill(id)).length + state.favPlays.filter((id) => getPlay(id)).length;
+    const row = (href, ic, label, sub, n) => '<a class="menu-item" href="' + href + '">' + icon(ic) + '<span>' + esc(label) + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span>' +
+      (n != null ? '<span class="count">' + n + '</span>' : '') + icon('back', 'chev-r') + '</a>';
+    const sharedOf = (l) => { const n = l.filter((x) => x.shared).length; return n ? n + ' davon im Team geteilt' : 'Privat'; };
+    let html = '<section class="card mine-hero">' + (cloud.profile ? avatar(cloud.profile.name, 'avatar-lg') : '<span class="mine-ic">' + icon('user') + '</span>') +
+      '<div><h1>Mein Bereich</h1><p class="small muted">' + icon('eyeOff') + '<span>Nur für dich sichtbar. Was du mit dem Team teilst, erscheint im Team-Bereich.</span></p></div></section>' +
+      '<div class="section-title"><span>Baukasten</span></div><div class="mode-grid">' +
+      modeCard('#/drills/neu', 'mode-db', 'drills', 'Drill bauen', 'Ablauf, Coaching-Punkte, Material und Video') +
+      modeCard('#/spielzug/neu', 'mode-rnd', 'board', 'Spielzug zeichnen', 'Auf dem Whiteboard, Schritt für Schritt') +
+      modeCard('#/gameday/neu', 'mode-blk', 'goal', 'Game-Day-Plan', 'Spielzüge und Bausteine fürs Spiel') +
+      modeCard('#/baustein', 'mode-trn', 'blocks', 'Training planen', 'Drills zu einem Training zusammenstellen') + '</div>' +
+      '<div class="section-title"><span>Meine Inhalte</span><span class="small">' + icon('eyeOff') + ' privat</span></div>' +
+      '<section class="card menu-card"><div class="menu-list">' +
+      row('#/mein/drills', 'drills', 'Meine Drills', sharedOf(drills), drills.length) +
+      row('#/mein/spielzuege', 'book', 'Meine Spielzüge', sharedOf(plays), plays.length) +
+      row('#/gameday', 'goal', 'Meine Game-Day-Pläne', sharedOf(plans), plans.length) +
+      row('#/trainings', 'clipboard', 'Meine Trainings', 'Gespeicherte Pläne & Live-Modus', state.trainings.length) +
+      row('#/favoriten', 'star', 'Favoriten', 'Gemerkte Drills und Spielzüge', favN) +
+      '</div></section>';
+    const recent = drills.map((d) => ({ x: d, t: d.updatedAt || 0, href: '#/drills/' + d.id, name: d.name, ic: 'drills', what: 'Drill' }))
+      .concat(plays.map((p) => ({ x: p, t: p.updatedAt || 0, href: '#/spielzug/' + p.id, name: p.name, ic: 'book', what: 'Spielzug' })))
+      .concat(plans.map((g) => ({ x: g, t: g.updatedAt || 0, href: '#/gameday/' + g.id, name: g.title, ic: 'goal', what: 'Game-Day-Plan' })))
+      .sort((a, b) => b.t - a.t).slice(0, 5);
+    if (!recent.length) {
+      html += '<div class="empty compact"><div class="empty-icon">' + icon('blocks') + '</div><h3>Noch leer</h3>' +
+        '<p>Bau dir oben deinen ersten Drill, Spielzug oder Game-Day-Plan. Niemand sonst sieht ihn – bis du ihn mit dem Team teilst.</p></div>';
+    } else {
+      html += '<div class="section-title"><span>Zuletzt bearbeitet</span></div><section class="card menu-card"><div class="menu-list">' +
+        recent.map((r) => '<a class="menu-item" href="' + r.href + '">' + icon(r.ic) + '<span>' + esc(r.name) + '<small>' + r.what + ' · ' +
+          (r.x.modified ? 'angepasst' : r.x.shared ? 'im Team geteilt' : 'privat') + '</small></span>' + icon('back', 'chev-r') + '</a>').join('') + '</div></section>';
+    }
+    if (inTeam()) html += '<p class="hint">' + icon('users') + 'Geteilte Inhalte findest du im Team-Bereich unter Drills, Spielzüge und Game Day.</p>';
+    return { title: 'Mein Bereich', docTitle: 'Mein Bereich', actions: [SETTINGS_ACTION], html, cloudRefresh: ['drills', 'plays', 'gameplans', 'trainings', 'fav', 'auth'] };
+  }
+
+  function viewMyDrills() {
+    const list = myDrillList();
+    const n = list.filter((d) => d.shared).length;
+    let html = mineHead('Meine Drills', n ? 'Nur für dich · ' + n + ' im Team geteilt' : 'Nur für dich sichtbar');
+    html += list.length
+      ? '<div class="drill-list">' + list.map((d) => mineItem('drills', d, drillCard(d))).join('') + '</div>'
+      : '<div class="empty"><div class="empty-icon">' + icon('drills') + '</div><h3>Noch keine eigenen Drills</h3>' +
+        '<p>Bau deinen ersten Drill – mit Ablauf, Coaching-Punkten, Material und Video. Erst wenn du ihn teilst, sieht ihn das Team.</p>' +
+        '<div class="btn-row"><a class="btn btn-primary" href="#/drills/neu">' + icon('plus') + 'Drill bauen</a></div></div>';
+    html += '<a class="fab" href="#/drills/neu" aria-label="Drill bauen" title="Drill bauen">' + icon('plus') + '</a>';
+    return { title: 'Meine Drills', docTitle: 'Meine Drills', actions: [SETTINGS_ACTION], html, cloudRefresh: ['drills', 'auth'] };
+  }
+
+  function viewMyPlays() {
+    const list = myPlayList();
+    const n = list.filter((p) => p.shared).length;
+    let html = mineHead('Meine Spielzüge', n ? 'Nur für dich · ' + n + ' im Team geteilt' : 'Nur für dich sichtbar');
+    html += list.length
+      ? '<div class="play-list">' + list.map((p) => mineItem('plays', p, playCard(p))).join('') + '</div>'
+      : '<div class="empty"><div class="empty-icon">' + icon('board') + '</div><h3>Noch keine eigenen Spielzüge</h3>' +
+        '<p>Zeichne deinen ersten Spielzug auf dem Whiteboard – Schritt für Schritt mit Erklärung. Erst wenn du ihn teilst, sieht ihn das Team.</p>' +
+        '<div class="btn-row"><a class="btn btn-primary" href="#/spielzug/neu">' + icon('plus') + 'Spielzug zeichnen</a></div></div>';
+    html += '<a class="fab" href="#/spielzug/neu" aria-label="Spielzug zeichnen" title="Spielzug zeichnen">' + icon('plus') + '</a>';
+    return { title: 'Meine Spielzüge', docTitle: 'Meine Spielzüge', actions: [SETTINGS_ACTION], html, cloudRefresh: ['plays', 'auth'] };
+  }
+
+  /* ---------- Team-Bereich: Datenbanken für Drills, Spielzüge und Game-Day-Pläne ---------- */
+  /** Gemeinsame Ansicht einer Team-Datenbank mit Suche (filtert direkt in der Liste) */
+  function teamDbView(o) {
+    const base = { title: o.title, docTitle: o.title, tab: o.tab, actions: [SETTINGS_ACTION], cloudRefresh: true };
     const g = teamGuard(base);
     if (g) return g;
-    const drills = teamData.drills.map((d) => getDrill(d.id)).filter(Boolean).sort((a, b) => (b.sharedAt || 0) - (a.sharedAt || 0));
-    const plays = teamData.plays.map((p) => getPlay(p.id)).filter(Boolean);
-    let html = '<div class="team-strip">' + logo() + '<div><b>Geteilt in „' + esc(cloud.team.name) + '“</b><small>Für alle Mitglieder sichtbar</small></div></div>';
-    if (!drills.length && !plays.length) {
-      html += '<div class="empty"><div class="empty-icon">' + icon('share') + '</div><h3>Noch nichts geteilt</h3>' +
-        '<p>Eigene Drills und Spielzüge teilst du über das Menü (⋯) in der Detailansicht → „Mit Team teilen“. Privat bleibt, was du nicht teilst.</p>' +
-        '<div class="btn-row"><a class="btn" href="#/drills/neu">' + icon('plus') + 'Drill erfassen</a><a class="btn" href="#/spielzug/neu">' + icon('plus') + 'Spielzug zeichnen</a></div></div>';
+    const list = o.list();
+    let html = '<div class="team-strip">' + logo() + '<div><b>' + esc(o.title) + '</b><small>Team-Datenbank von „' + esc(cloud.team.name) + '“ · für alle Mitglieder sichtbar</small></div></div>' +
+      (o.top ? o.top() : '');
+    if (!list.length) {
+      html += '<div class="empty"><div class="empty-icon">' + icon(o.icon) + '</div><h3>' + esc(o.emptyTitle) + '</h3><p>' + esc(o.emptyText) + '</p>' +
+        '<div class="btn-row"><a class="btn btn-primary" href="' + o.mineHref + '">' + icon('user') + esc(o.mineLabel) + '</a></div></div>';
+    } else {
+      if (list.length > 4) {
+        html += '<label class="search">' + icon('search') + '<input type="search" id="tdb-q" placeholder="' + esc(o.searchPh) + '" autocomplete="off" enterkeyhint="search" aria-label="' + esc(o.searchPh) + '"></label>';
+      }
+      html += '<div class="section-title"><span>Geteilt</span><span id="tdb-n">' + list.length + '</span></div>' +
+        '<div class="' + o.listCls + '">' + list.map((x) => '<div class="tdb-item" data-q="' + esc(norm(x.q)) + '">' + o.card(x.item) + '</div>').join('') + '</div>' +
+        '<p class="small muted center" id="tdb-none" hidden>Nichts gefunden.</p>';
     }
-    if (drills.length) html += '<div class="section-title"><span>Drills</span><span>' + drills.length + '</span></div><div class="drill-list">' + drills.map(drillCard).join('') + '</div>';
-    if (plays.length) html += '<div class="section-title"><span>Spielzüge</span><span>' + plays.length + '</span></div><div class="play-list">' + plays.map(playCard).join('') + '</div>';
-    return Object.assign(base, { html, on: teamActions() });
+    if (o.hint) html += '<p class="hint">' + icon('info') + esc(o.hint) + '</p>';
+    return Object.assign(base, {
+      html,
+      on: teamActions(),
+      mount(root) {
+        const q = $('#tdb-q', root);
+        if (!q) return;
+        q.addEventListener('input', () => {
+          const words = norm(q.value).trim().split(/\s+/).filter(Boolean);
+          let n = 0;
+          $$('.tdb-item', root).forEach((el) => {
+            const hay = el.getAttribute('data-q') || '';
+            const on = words.every((w) => hay.indexOf(w) >= 0);
+            el.hidden = !on;
+            if (on) n++;
+          });
+          $('#tdb-n', root).textContent = n;
+          $('#tdb-none', root).hidden = n > 0;
+        });
+      }
+    });
+  }
+  const bySharedDesc = (a, b) => (b.sharedAt || 0) - (a.sharedAt || 0);
+
+  function viewTeamDrills() {
+    return teamDbView({
+      title: 'Team-Drills', tab: 'tm-drills', icon: 'drills', listCls: 'drill-list', searchPh: 'Team-Drills durchsuchen …',
+      list: () => teamData.drills.slice().sort(bySharedDesc).map((t) => {
+        const d = getDrill(t.id);
+        return d && !d.isDefault ? { item: d, q: [d.name, d.summary, t.authorName].join(' ') } : null;
+      }).filter(Boolean),
+      card: drillCard,
+      emptyTitle: 'Noch keine Team-Drills',
+      emptyText: 'Hier sammelt das Team seine Drills. Bau einen Drill in „Mein Bereich“ und tippe auf „Mit Team teilen“.',
+      mineHref: '#/mein/drills', mineLabel: 'Zu meinen Drills',
+      hint: 'Team-Drills stehen allen auch in der Drill-Datenbank, im Zufalls-Training und im Baustein-Modus zur Verfügung.'
+    });
+  }
+
+  function viewTeamPlays() {
+    return teamDbView({
+      title: 'Team-Spielzüge', tab: 'tm-plays', icon: 'book', listCls: 'play-list', searchPh: 'Team-Spielzüge durchsuchen …',
+      list: () => teamData.plays.slice().sort(bySharedDesc).map((t) => {
+        const p = getPlay(t.id);
+        return p && !p.isDefault ? { item: p, q: [p.name, p.summary, t.authorName].join(' ') } : null;
+      }).filter(Boolean),
+      card: playCard,
+      emptyTitle: 'Noch keine Team-Spielzüge',
+      emptyText: 'Zeichne einen Spielzug in „Mein Bereich“ und tippe auf „Mit Team teilen“ – dann sehen ihn alle hier und im Playbook.',
+      mineHref: '#/mein/spielzuege', mineLabel: 'Zu meinen Spielzügen',
+      hint: 'Team-Spielzüge erscheinen auch im Playbook – mit dem Namen, wer sie geteilt hat.'
+    });
+  }
+
+  function upcomingGamesHtml() {
+    const today = todayISO();
+    const games = cloud.events.filter((e) => isGame(e) && !e.cancelled && e.date >= today).slice(0, 3);
+    if (!games.length) return '';
+    return '<div class="section-title"><span>Nächste Spiele</span></div><section class="card menu-card"><div class="menu-list">' + games.map((e) =>
+      '<a class="menu-item" href="#/termin/' + e.id + '">' + icon('goal') + '<span>' + esc(e.title) + '<small>' +
+      esc(fmtDateShort(e.date) + (e.time ? ' · ' + e.time : '') + ' · ' + (e.game ? 'Plan: ' + e.game.title : 'noch kein Plan')) + '</small></span>' + icon('back', 'chev-r') + '</a>').join('') +
+      '</div></section>';
+  }
+
+  function viewTeamGameDays() {
+    return teamDbView({
+      title: 'Team-Game-Day-Pläne', tab: 'tm-gameday', icon: 'goal', listCls: 'play-list', searchPh: 'Pläne durchsuchen …',
+      list: () => teamData.gameplans.slice().sort(bySharedDesc).map((t) => {
+        const g = getGamePlan(t.id);
+        return g ? { item: g, q: [g.title, g.opponent, t.authorName].join(' ') } : null;
+      }).filter(Boolean),
+      card: (g) => gdCard(g, true),
+      top: () => (teamData.gpDenied
+        ? '<div class="notice warn">' + icon('warn') + '<div><b>Noch nicht freigeschaltet</b><br>Damit Game-Day-Pläne im Team geteilt werden können, muss die Admin-Person die neuen Datenbank-Regeln in Firebase veröffentlichen (Anleitung im README).</div></div>'
+        : '') + upcomingGamesHtml(),
+      emptyTitle: 'Noch keine Game-Day-Pläne im Team',
+      emptyText: 'Bau einen Plan in „Mein Bereich“ unter „Game Day“ und tippe auf „Mit Team teilen“.',
+      mineHref: '#/gameday', mineLabel: 'Zu meinen Game-Day-Plänen',
+      hint: 'Coaches tragen Pläne bei Spiel-Terminen ein – dann sehen alle den Ablauf direkt im Termin.'
+    });
   }
 
   function viewFavorites() {
@@ -6411,8 +6721,8 @@
     return {
       title: 'Favoriten',
       subtitle: cloud.user ? 'In deinem Profil gespeichert' : 'Auf diesem Gerät',
-      back: '#/profil',
-      tab: 'tm-profile',
+      back: '#/mein',
+      tab: 'my-home',
       cloudRefresh: true,
       html,
       onFavChange() { refresh(); }

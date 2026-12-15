@@ -10,7 +10,7 @@ rules_version = '2';
 //  - Team (teams/{teamId}): nur Mitglieder. Beitreten nur mit gültigem Einladungscode.
 //  - Termine: Coaches/Admins planen; die verantwortliche Person setzt den Trainingsplan;
 //    jedes Mitglied meldet nur sich selbst an oder ab.
-//  - Geteilte Drills/Spielzüge: alle Mitglieder lesen; ändern/löschen nur wer geteilt hat oder Coaches.
+//  - Geteilte Drills, Spielzüge und Game-Day-Pläne: alle Mitglieder lesen; ändern/löschen nur wer geteilt hat oder Coaches.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -89,6 +89,15 @@ service cloud.firestore {
       }
 
       match /plays/{id} {
+        allow read: if isMember(t);
+        allow create: if isMember(t) && request.resource.data.authorId == request.auth.uid && validContent();
+        allow update: if isMember(t) && validContent()
+          && request.resource.data.authorId == resource.data.authorId
+          && (resource.data.authorId == request.auth.uid || isCoach(t));
+        allow delete: if isMember(t) && (resource.data.authorId == request.auth.uid || isCoach(t));
+      }
+
+      match /gameplans/{id} {
         allow read: if isMember(t);
         allow create: if isMember(t) && request.resource.data.authorId == request.auth.uid && validContent();
         allow update: if isMember(t) && validContent()

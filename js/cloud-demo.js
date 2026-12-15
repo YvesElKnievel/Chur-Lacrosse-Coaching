@@ -104,7 +104,7 @@ export function createDemoDriver() {
       }
       return (m === uid && A.isMember(t) && after.role === before.role) || isAdmin(t);
     }
-    if (coll === 'drills' || coll === 'plays') {
+    if (coll === 'drills' || coll === 'plays' || coll === 'gameplans') {
       if (!A.isMember(t)) return false;
       if (del) return before.authorId === uid || isCoach(t);
       if (typeof after.data !== 'string') return false;
