@@ -177,7 +177,7 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fo
 .tab-group > .tab { flex: 1 1 0; min-width: 0; }
 .tab-head { display: none; }
 
-/* Umschalter zwischen den Rubriken Training / Playbook / Mein Bereich / Team */
+/* Umschalter zwischen den Rubriken Mein Profil / Training / Playbook / Team */
 .topbar-title.has-switch { display: flex; justify-content: center; padding: 0 4px; }
 .section-switch { display: flex; gap: 3px; width: 100%; max-width: 580px; padding: 3px; border-radius: 13px; background: rgba(255, 255, 255, 0.14); }
 .section-switch a { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 6px; height: 38px; padding: 0 10px; border-radius: 10px; color: var(--on-brand); font-size: 15px; font-weight: 800; text-decoration: none; white-space: nowrap; opacity: 0.85; }
@@ -189,9 +189,12 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fo
 @media (max-width: 430px) {
   .section-switch a { font-size: 13.5px; gap: 0; padding: 0 5px; }
   .section-switch a .ic { display: none; }
+  .topbar-title.has-switch { padding: 0 2px; }
+}
+/* Sehr schmale Handys: „Mein Profil“ kurz als „Profil“ */
+@media (max-width: 359px) {
   .section-switch .lbl-l { display: none; }
   .section-switch .lbl-s { display: inline; }
-  .topbar-title.has-switch { padding: 0 2px; }
 }
 /* Schmale Handys: Platz für vier Rubriken (das Logo führt ohnehin nur zum Start) */
 @media (max-width: 400px) { .topbar > .brand-mark { display: none; } .topbar-title.has-switch { padding-left: 0; } }
@@ -1409,7 +1412,7 @@ a.ev-place .ext { width: 14px; height: 14px; color: var(--text-3); flex: none; }
   .tab-sec { color: var(--text-2); }
 }
 
-/* ---------- Mein Bereich ---------- */
+/* ---------- Mein Profil ---------- */
 .mine-hero { display: flex; align-items: center; gap: 14px; }
 .mine-hero > div { flex: 1; min-width: 0; }
 .mine-hero h1 { font-size: 22px; font-weight: 850; letter-spacing: -0.01em; }

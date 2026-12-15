@@ -2,12 +2,12 @@
 
 Eine Web-App für Lacrosse-Coaches und Spieler mit vier Rubriken:
 
+- **Mein Profil:** der eigene **Baukasten** für Drills, Spielzüge und Game-Day-Pläne, dazu Favoriten, gespeicherte Trainings und das Konto. Am Anfang leer und **nur für die Person selbst sichtbar**. Fertige Inhalte teilt man mit einem Tipp mit dem Team.
 - **Training:** Drills nachschlagen, Trainings per Zufall oder Baustein für Baustein planen und das Training mit Timer auf dem Platz durchführen.
 - **Playbook:** Taktik für Attack und Defense Schritt für Schritt auf dem Spielfeld anschauen, mit Erklärungen, Videos und einem Whiteboard zum Zeichnen.
-- **Mein Bereich:** der eigene **Baukasten** für Drills, Spielzüge und Game-Day-Pläne. Am Anfang leer und **nur für die Person selbst sichtbar**. Fertige Inhalte teilt man mit einem Tipp mit dem Team.
 - **Team:** Termine mit **Zusagen, Vielleicht und Absagen**, dazu die **Team-Datenbanken** mit allen geteilten Drills, Spielzügen und Game-Day-Plänen sowie die Mitglieder. Die App schlägt passend zu den Anmeldungen ein Training vor.
 
-Oben in der Kopfzeile wechselt man zwischen den Rubriken (auf schmalen Handys heisst «Mein Bereich» kurz «Meins»).
+Oben in der Kopfzeile wechselt man zwischen den Rubriken. «Mein Profil» steht ganz links (auf sehr schmalen Handys kurz «Profil»).
 
 Die App läuft im Browser auf **iPhone, Android, Tablet und Computer**. Man kann sie wie eine normale App auf den Home-Bildschirm legen, und nach dem ersten Öffnen funktioniert sie auch **offline**. GitHub Pages hostet sie gratis. Die ganze App (Training, Playbook und Team) ist **nur mit einem freigegebenen Konto** sichtbar: ohne Login erscheint nur die Anmeldung. Wer einmal freigegeben ist, kann die App auf diesem Gerät auch offline nutzen. Dafür braucht es einmalig ein kostenloses Firebase-Projekt (Anleitung unten).
 
@@ -25,17 +25,17 @@ Die App läuft im Browser auf **iPhone, Android, Tablet und Computer**. Man kann
 | **Live-Modus** | Auf dem Platz: Timer pro Block, Signal mit Ton und Vibration beim Ablauf, Bildschirm bleibt an, Erklärung zum Aufklappen und Vorschau auf den nächsten Block. |
 | **Playbook** | 24 Spielzüge für **Attack** (2-3-1, 1-4-1, 2-2-2, Invert, Pick & Roll, Give & Go, Backdoor, gegen die Zone, Fast Break, Face-off, Überzahl, Ride …) und **Defense** (Grundstellung, Adjacent- und Crease-Slide, Zone 3-3, Doppeln, Picks, Fast Break, Unterzahl, Clear …). In der Verteidigung steht immer ein **LSM** (Long Stick Middie) neben den Close-Defendern D1–D3 und den Kurzstock-Middies M1 und M2. Jeder Spielzug läuft auf dem Spielfeld **Schritt für Schritt** ab, mit Erklärung pro Schritt, Schlüsselpunkten, typischen Fehlern und Video. Vollbild zum Zeigen auf dem Tablet. |
 | **Whiteboard** | Digitale Taktiktafel, mit dem Finger steuerbar: Spieler, Gegner, Goalie, Ball, Hütchen, Laufwege, Pässe, Dodges, Blocks, Stift, Text und Zonen. Elemente ziehen, mit zwei Fingern zoomen. **Ebenen** sind die Schritte eines Spielzugs und erscheinen beim Präsentieren nacheinander. Das **Gegnertor** ist immer oben (rot) und **unser Tor** unten (blau), damit die Spieler sofort sehen, wohin es geht. |
-| **Game Day** | In **Mein Bereich → Game Day** den Plan fürs Spiel aus **Bausteinen** zusammenstellen: Spielzüge aus dem Playbook (mit Call oder Hinweis pro Spielzug) und Text-Bausteine wie Aufwärmen, Aufstellung & Linien, Matchups, Face-off, Clear & Ride, Über-/Unterzahl und Timeout-Plan. Reihenfolge mit Pfeilen ändern, speichern, duplizieren, als Text oder **mit dem Team teilen** (dann stehen sie unter **Team → Game Day**). Pläne trägt ein Coach bei **Spiel-Terminen** ein, wie Trainings bei Trainings-Terminen; dann sehen alle im Team den Ablauf mit den Spielzug-Skizzen direkt im Termin. |
+| **Game Day** | In **Mein Profil → Game Day** den Plan fürs Spiel aus **Bausteinen** zusammenstellen: Spielzüge aus dem Playbook (mit Call oder Hinweis pro Spielzug) und Text-Bausteine wie Aufwärmen, Aufstellung & Linien, Matchups, Face-off, Clear & Ride, Über-/Unterzahl und Timeout-Plan. Reihenfolge mit Pfeilen ändern, speichern, duplizieren, als Text oder **mit dem Team teilen** (dann stehen sie unter **Team → Game Day**). Pläne trägt ein Coach bei **Spiel-Terminen** ein, wie Trainings bei Trainings-Terminen; dann sehen alle im Team den Ablauf mit den Spielzug-Skizzen direkt im Termin. |
 | **Eigene Spielzüge** | Auf dem Whiteboard zeichnen und mit Namen, Erklärung pro Schritt und Video ins Playbook speichern. Teilen per **Link** (öffnet sich direkt in der App), als Text oder als Datei. |
-| **Profil & Login** | Mit E-Mail und Passwort ein Profil erstellen, mit Name und Position(en). Eigene Drills, Spielzüge, Trainings und Favoriten liegen dann im **privaten Bereich** des Profils und sind auf allen Geräten gleich. Das Konto lässt sich im Profil jederzeit löschen. |
+| **Profil & Login** | Mit E-Mail und Passwort ein Profil erstellen, mit Name und Position(en). Eigene Drills, Spielzüge, Trainings und Favoriten liegen dann im **privaten Bereich** des Profils und sind auf allen Geräten gleich. Unter **Mein Profil → Konto** lassen sich Name und Positionen ändern, das Team verwalten, abmelden oder das Konto löschen. |
 | **Team & Einladungen** | Ein Coach erstellt das Team und lädt per **Link oder Code** ein. Rollen: **Admin** (verwaltet Mitglieder), **Coach** (setzt Termine an), **Spieler/in**. Man kann in mehreren Teams sein. |
 | **Termine & An-/Abmeldung** | Coaches setzen **Trainings oder Spiele** an. Bei einem Spiel gibt es ein Feld für den Gegner und einen **Game-Day-Plan** (gespeichert oder neu erstellt) oder einfach ausgewählte Spielzüge aus dem Playbook, die alle im Team direkt im Termin anschauen können. Jeder Termin mit Ort zeigt eine **Google-Maps-Karte** mit «In Google Maps öffnen» und «Route planen». Termine gehen auch als **Serie von–bis**: jede Woche oder alle 2 Wochen, an einem oder mehreren Wochentagen (z. B. Di & Do). Die Vorschau zeigt alle Daten; Ferientage lassen sich mit einem Tipp auslassen. Änderungen gehen für einen Termin oder für «diesen und alle folgenden», Löschen zusätzlich für die **ganze Serie**. Pro Termin lassen sich **Coaches einteilen** (mehrere möglich, auch Spieler/innen, auch für die ganze Serie); sie sehen «Du coachst» und zählen beim Trainingsvorschlag wie alle anderen als Spieler, sobald sie zusagen. Alle antworten mit einem Tipp mit **Dabei, Vielleicht oder Nicht dabei**, optional mit Kommentar oder Grund – ähnlich wie bei Spielerplus. Die Übersicht zeigt, wer dabei ist, wer noch unsicher ist und wer fehlt, sortiert nach Position. Beim Trainingsvorschlag zählen nur feste Zusagen. Coaches können Antworten für andere eintragen und Termine absagen. |
 | **Trainingsvorschlag** | Für jeden Termin erstellt die App einen **Vorschlag passend zu den Anmeldungen**: sind fast nur Angreifer dabei, liegt der Fokus auf Attack-Drills, bei Verteidigern auf Defense, bei vielen Goalies auf Goalie-Training. Alle Angemeldeten sehen den Vorschlag. |
 | **Verantwortliche Person** | Pro Termin lässt sich festlegen, wer das Training leitet. Diese Person bekommt einen Hinweis, kann den Vorschlag übernehmen, neu würfeln, im Baustein-Modus anpassen oder ein gespeichertes Training wählen. Danach sehen alle den festgelegten Plan. |
 | **Trainingsplan im Termin** | Den Plan direkt in den Termin einbauen: schon **beim Ansetzen** ein Training aus «Meine Trainings» wählen oder selbst zusammenstellen. Im Termin den Plan **bearbeiten**, ersetzen oder entfernen. Im Baustein-Modus legt **«Für Termin festlegen»** den Plan direkt fest, und gespeicherte Trainings sowie Zufalls-Trainings haben einen Knopf **«Für Termin»**. Das geht für Coaches und die verantwortliche Person. |
-| **Mein Bereich** | Der private Baukasten: **Drill bauen**, **Spielzug zeichnen**, **Game-Day-Plan** zusammenstellen und Trainings planen. Übersicht über alle eigenen Inhalte, Zuletzt bearbeitet und Favoriten. Jeder Eintrag zeigt, ob er **privat** oder **im Team geteilt** ist, mit dem Knopf **«Mit Team teilen»** bzw. «Nicht mehr teilen». Für alle anderen unsichtbar, bis man teilt. |
+| **Mein Profil** | Der private Baukasten: **Drill bauen**, **Spielzug zeichnen**, **Game-Day-Plan** zusammenstellen und Trainings planen. Übersicht über alle eigenen Inhalte, Zuletzt bearbeitet und Favoriten. Jeder Eintrag zeigt, ob er **privat** oder **im Team geteilt** ist, mit dem Knopf **«Mit Team teilen»** bzw. «Nicht mehr teilen». Für alle anderen unsichtbar, bis man teilt. |
 | **Team-Datenbanken** | Unter **Team → Drills, Spielzüge und Game Day** liegt alles, was im Team geteilt wurde, mit Suche. Bei jedem Eintrag steht, **von wem** er ist («von Ben», im Detail «Von Ben Berger · geteilt am …»). Geteilte Drills und Spielzüge stehen allen auch in der Drill-Datenbank, im Zufalls- und Baustein-Modus und im Playbook zur Verfügung. Fremde Inhalte lassen sich in den eigenen Bereich kopieren und dort anpassen; wer geteilt hat (und Coaches) kann sie wieder aus dem Team entfernen. |
-| **Favoriten** | Drills **und Spielzüge** merken. Alle Favoriten gesammelt unter Mein Bereich → Favoriten, im Profil gespeichert. |
+| **Favoriten** | Drills **und Spielzüge** merken. Alle Favoriten gesammelt unter Mein Profil → Favoriten, im Profil gespeichert. |
 | **Einstellungen** | Teamname, Teamfarbe, Hell- oder Dunkel-Modus, Standard-Dauer sowie Backup exportieren und importieren. |
 
 ---
@@ -93,7 +93,7 @@ Login, Profile und Termine brauchen eine Datenbank. Dafür nutzt die App **Googl
 7. **Konfiguration eintragen:** Firebase zeigt jetzt einen Block `const firebaseConfig = { apiKey: …, authDomain: …, projectId: …, … }`. Diese Werte in [`js/firebase-config.js`](js/firebase-config.js) bei `window.CL_FIREBASE_CONFIG = { … };` eintragen (statt `null`) und speichern.
 8. *Optional:* In **Authentication → Vorlagen** die Sprache auf Deutsch stellen. Dann kommt die Mail «Passwort vergessen» auf Deutsch.
 
-Nach dem Hochladen erscheint in der App unter **Team** bzw. **Profil** die Anmeldung.
+Nach dem Hochladen erscheint beim Öffnen der App die Anmeldung.
 
 > **Ist das sicher?** Die Werte in `firebase-config.js` sind keine Passwörter. Sie sagen der App nur, welches Firebase-Projekt sie benutzt, und dürfen öffentlich sein. Geschützt werden die Daten durch die Regeln aus Schritt 5. GitHub meldet den `apiKey` eventuell als «Secret» – diese Meldung kann man schliessen. Wer will, schränkt den Schlüssel in der Google Cloud Console unter «APIs & Dienste → Anmeldedaten» auf die Website der App ein.
 
@@ -108,12 +108,12 @@ Neue Profile sind gesperrt, bis die Admin-Person sie bestätigt. Die Sperre stec
 
 ### So startet das Team
 
-1. Der Coach erstellt unter **Profil** ein Profil und tippt auf **«Team erstellen»**. Er ist dann Admin.
+1. Der Coach erstellt beim ersten Öffnen ein Profil und tippt unter **Mein Profil → Konto** auf **«Team erstellen»**. Er ist dann Admin.
 2. **Einladen** → den Link (oder den 8-stelligen Code) in den Team-Chat schicken.
 3. Spielerinnen und Spieler öffnen den Link, erstellen ein Profil mit ihrer Position und treten mit einem Tipp bei.
 4. Unter **Team → Termine** setzt der Coach Trainings an (**+**), wählt die verantwortliche Person und auf Wunsch eine Wiederholung mit Wochentagen und Enddatum, z. B. jeden Di & Do bis zu den Sommerferien.
 5. Alle melden sich an, sagen «Vielleicht» oder ab. Die verantwortliche Person sieht den Vorschlag der App und legt den Plan fest.
-6. Jede Person baut in **Mein Bereich** eigene Drills, Spielzüge und Game-Day-Pläne und teilt die guten mit dem Team. Die Team-Datenbanken füllen sich so nach und nach.
+6. Jede Person baut in **Mein Profil** eigene Drills, Spielzüge und Game-Day-Pläne und teilt die guten mit dem Team. Die Team-Datenbanken füllen sich so nach und nach.
 
 Unter **Team → Mitglieder** macht der Admin weitere Personen zu Coaches oder Admins.
 
@@ -137,7 +137,7 @@ Nach der Installation startet die App ohne Browser-Leiste und funktioniert offli
 
 - Die **Standard-Drills** stehen in `js/drills.js` und sind für alle gleich.
 - **Ohne Login** bleiben eigene Drills, Spielzüge, Trainings, Favoriten, das Whiteboard und die Einstellungen **nur auf dem jeweiligen Gerät** im Speicher des Browsers.
-- **Mit Login** liegen eigene Drills, Spielzüge, Trainings, Game-Day-Pläne und Favoriten in **Mein Bereich**, also im privaten Bereich des Profils in Firebase und sind auf allen Geräten gleich. Nur die Person selbst kann sie lesen. Was man **mit dem Team teilt**, sehen alle Mitglieder dieses Teams. Ändert man den Drill später, wird die geteilte Version automatisch nachgeführt. Das Team sieht ausserdem Name, Position(en) und An-/Abmeldungen (inkl. «Vielleicht»). Whiteboard-Skizzen und Einstellungen bleiben auf dem Gerät.
+- **Mit Login** liegen eigene Drills, Spielzüge, Trainings, Game-Day-Pläne und Favoriten in **Mein Profil**, also im privaten Bereich des Profils in Firebase, und sind auf allen Geräten gleich. Nur die Person selbst kann sie lesen. Was man **mit dem Team teilt**, sehen alle Mitglieder dieses Teams. Ändert man den Drill später, wird die geteilte Version automatisch nachgeführt. Das Team sieht ausserdem Name, Position(en) und An-/Abmeldungen (inkl. «Vielleicht»). Whiteboard-Skizzen und Einstellungen bleiben auf dem Gerät.
 - Beim ersten Login werden Inhalte, die schon auf dem Gerät sind, ins Profil übernommen. Beim Abmelden werden die privaten Daten vom Gerät entfernt und sind beim nächsten Login wieder da.
 - Die App funktioniert auch mit Login offline. Änderungen werden übertragen, sobald wieder Internet da ist.
 - **Spielzüge an Spieler schicken:** Im Spielzug **⋯ → «Link teilen»**. Der ganze Spielzug steckt im Link, z. B. für den Team-Chat. Wer ihn öffnet, sieht den Spielzug sofort und kann ihn ins eigene Playbook übernehmen.
