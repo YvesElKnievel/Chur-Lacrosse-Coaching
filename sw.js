@@ -4,15 +4,17 @@
  * Dateien kommen sofort aus dem Cache und werden im Hintergrund aktualisiert.
  * Nach einem Update auf GitHub zeigt die App beim nächsten Start „Neue Version verfügbar“.
  */
-const CACHE = 'cl-trainer-v17';
+const CACHE = 'cl-trainer-v18';
 const ASSETS = [
   './',
   './index.html',
   './css/app.css',
   './js/drills.js',
+  './js/drills-women.js',
   './js/generator.js',
   './js/board.js',
   './js/plays.js',
+  './js/plays-women.js',
   './js/firebase-config.js',
   './js/cloud.js',
   './js/app.js',

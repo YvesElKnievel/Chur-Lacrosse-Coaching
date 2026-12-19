@@ -202,13 +202,23 @@
     goalie: { label: 'Goalie', cls: 'pos-goalie' }
   };
   const ROLES = { admin: 'Admin', coach: 'Coach', player: 'Spieler/in' };
+  /* Zwei getrennte Bereiche im Verein – je mit eigenen Drills, Spielzügen, Trainings, Plänen und Teams.
+     Einträge ohne Angabe gehören zu „men“: So bleibt alles gleich, was vor der Trennung entstanden ist. */
+  const DIVISIONS = {
+    women: { label: 'Frauenlacrosse', short: 'Frauen', team: 'Frauen-Team', param: 'frauen', suffix: '-women', global: '_W' },
+    men: { label: 'Männerlacrosse', short: 'Männer', team: 'Männer-Team', param: 'maenner', suffix: '', global: '' }
+  };
+  const isDiv = (v) => v === 'women' || v === 'men';
+  const divOf = (x) => (x && x.division === 'women' ? 'women' : 'men');
+  /** Bereich übernehmen – „men“ wird nicht gespeichert, damit bestehende Einträge unverändert bleiben. */
+  const tagDiv = (out, x) => { if (divOf(x) === 'women') out.division = 'women'; return out; };
   // Termin-Arten
   const KINDS = { training: { label: 'Training', icon: 'clipboard' }, game: { label: 'Spiel', icon: 'goal' } };
   const SIDES = {
     attack: { label: 'Attack', icon: 'bolt', cls: 'pos-attack' },
     defense: { label: 'Defense', icon: 'shield', cls: 'pos-defense' }
   };
-  const PLAY_TYPES = { grundlagen: 'Grundprinzip', formation: 'Aufstellung', spielzug: 'Spielzug', umschalten: 'Umschalten', ueberzahl: 'Über-/Unterzahl' };
+  const PLAY_TYPES = { grundlagen: 'Grundprinzip', formation: 'Aufstellung', spielzug: 'Spielzug', umschalten: 'Umschalten', ueberzahl: 'Über-/Unterzahl', standard: 'Standardsituation' };
 
   /* =====================================================================
      2. Zustand: Laden, Prüfen, Speichern
@@ -225,7 +235,7 @@
   function normalizeDrill(raw) {
     const d = raw && typeof raw === 'object' ? raw : {};
     const pos = Array.from(new Set((Array.isArray(d.positions) ? d.positions : [d.positions]).filter((p) => POSITIONS[p])));
-    return {
+    return tagDiv({
       id: isId(d.id) ? d.id : 'c-' + uid(),
       name: str(d.name, 120) || 'Unbenannter Drill',
       positions: pos.length ? pos : ['alle'],
@@ -243,12 +253,12 @@
       video: safeUrl(d.video),
       search: str(d.search, 120),
       updatedAt: Number(d.updatedAt) || 0
-    };
+    }, d);
   }
 
   function normalizePlay(raw) {
     const p = raw && typeof raw === 'object' ? raw : {};
-    return {
+    return tagDiv({
       id: isId(p.id) ? p.id : 'p-' + uid(),
       name: str(p.name, 120) || 'Unbenannter Spielzug',
       side: SIDES[p.side] ? p.side : 'attack',
@@ -259,9 +269,15 @@
       mistakes: toList(p.mistakes),
       video: safeUrl(p.video),
       search: str(p.search, 120),
-      board: BOARD.normalize(p.board),
+      board: boardFor(divOf(p), p.board),
       updatedAt: Number(p.updatedAt) || 0
-    };
+    }, p);
+  }
+  /** Whiteboard-Daten prüfen; der Bereich bestimmt, welches Spielfeld gezeichnet wird. */
+  function boardFor(div, raw) {
+    const b = BOARD.normalize(raw);
+    if (div === 'women') b.field = 'women'; else delete b.field;
+    return b;
   }
 
   function normalizeItem(it) {
@@ -291,16 +307,29 @@
   }
 
   /* Game-Day-Plan: Ablauf fürs Spiel aus Spielzügen (Playbook) und Text-Bausteinen */
-  const GD_BLOCKS = [
-    { title: 'Aufwärmen', icon: 'clock', hint: 'Ablauf und Zeiten vor dem Anpfiff' },
-    { title: 'Aufstellung & Linien', icon: 'users', hint: 'Wer startet, welche Linien wechseln' },
-    { title: 'Matchups', icon: 'shield', hint: 'Wer deckt wen? Gefährliche Spieler des Gegners' },
-    { title: 'Face-off', icon: 'target', hint: 'Wer geht ans Face-off, was machen die Wings?' },
-    { title: 'Clear & Ride', icon: 'refresh', hint: 'Wie bringen wir den Ball nach vorne, wie stören wir?' },
-    { title: 'Über- & Unterzahl', icon: 'bolt', hint: 'Aufstellung und Calls bei Strafen' },
-    { title: 'Timeout-Plan', icon: 'flag', hint: 'Was sagen wir im Timeout?' },
-    { title: 'Notiz', icon: 'note', hint: 'Freier Text' }
-  ];
+  const GD_BLOCKS = {
+    men: [
+      { title: 'Aufwärmen', icon: 'clock', hint: 'Ablauf und Zeiten vor dem Anpfiff' },
+      { title: 'Aufstellung & Linien', icon: 'users', hint: 'Wer startet, welche Linien wechseln' },
+      { title: 'Matchups', icon: 'shield', hint: 'Wer deckt wen? Gefährliche Spieler des Gegners' },
+      { title: 'Face-off', icon: 'target', hint: 'Wer geht ans Face-off, was machen die Wings?' },
+      { title: 'Clear & Ride', icon: 'refresh', hint: 'Wie bringen wir den Ball nach vorne, wie stören wir?' },
+      { title: 'Über- & Unterzahl', icon: 'bolt', hint: 'Aufstellung und Calls bei Strafen' },
+      { title: 'Timeout-Plan', icon: 'flag', hint: 'Was sagen wir im Timeout?' },
+      { title: 'Notiz', icon: 'note', hint: 'Freier Text' }
+    ],
+    women: [
+      { title: 'Aufwärmen', icon: 'clock', hint: 'Ablauf und Zeiten vor dem Anpfiff' },
+      { title: 'Aufstellung & Linien', icon: 'users', hint: 'Wer startet, welche Linien wechseln' },
+      { title: 'Matchups', icon: 'shield', hint: 'Wer deckt wen? Gefährliche Spielerinnen des Gegners' },
+      { title: 'Draw', icon: 'target', hint: 'Wer geht an den Draw, wer steht aussen am Kreis?' },
+      { title: 'Freie Positionen', icon: 'goal', hint: 'Wer schiesst von der 11-m-Linie, wie verteidigen wir?' },
+      { title: 'Clear & Ride', icon: 'refresh', hint: 'Wie bringen wir den Ball nach vorne, wie stören wir?' },
+      { title: 'Karten & Unterzahl', icon: 'bolt', hint: 'Aufstellung nach einer gelben Karte – vorne und hinten' },
+      { title: 'Timeout-Plan', icon: 'flag', hint: 'Was sagen wir im Timeout?' },
+      { title: 'Notiz', icon: 'note', hint: 'Freier Text' }
+    ]
+  };
   function normalizeGamePlan(g) {
     if (!g || typeof g !== 'object' || Array.isArray(g)) return null;
     const items = (Array.isArray(g.items) ? g.items : []).slice(0, 60).map((it) => {
@@ -311,7 +340,7 @@
       if (it.k === 'block') return { k: 'block', title: str(it.title, 80) || 'Notiz', note: str(it.note, 2000) };
       return null;
     }).filter(Boolean);
-    return {
+    return tagDiv({
       id: isId(g.id) ? g.id : 'g' + uid(),
       title: str(g.title, 120) || 'Game-Day-Plan',
       opponent: str(g.opponent, 80),
@@ -319,12 +348,12 @@
       items,
       createdAt: Number(g.createdAt) || Date.now(),
       updatedAt: Number(g.updatedAt) || Date.now()
-    };
+    }, g);
   }
 
   function normalizeTraining(t) {
     if (!t || typeof t !== 'object') return null;
-    return {
+    return tagDiv({
       id: isId(t.id) ? t.id : 't-' + uid(),
       title: str(t.title, 120) || 'Training',
       date: /^\d{4}-\d{2}-\d{2}$/.test(t.date || '') ? t.date : '',
@@ -336,7 +365,7 @@
       items: normalizeItems(t.items),
       createdAt: Number(t.createdAt) || Date.now(),
       updatedAt: Number(t.updatedAt) || Date.now()
-    };
+    }, t);
   }
   function normalizeDraft(d) {
     if (!d || typeof d !== 'object') return null;
@@ -374,6 +403,8 @@
   function defaultState() {
     return {
       v: 1,
+      division: 'men',   // aktiver Bereich (men | women)
+      parked: {},        // angefangene Arbeit im anderen Bereich: { men|women: { draft, genResult, board } }
       settings: { teamName: 'Chur Lacrosse', brand: '#0f3d68', theme: 'system', defaultDuration: 90, sound: true, lastStartTime: '' },
       customDrills: [],
       customPlays: [],
@@ -405,6 +436,16 @@
     let raw = null;
     try { raw = JSON.parse(localStorage.getItem(STORE_KEY) || 'null'); } catch (e) { raw = null; }
     if (!raw || typeof raw !== 'object') return s;
+    s.division = divOf(raw);
+    const other = s.division === 'women' ? 'men' : 'women';
+    const pk = raw.parked && typeof raw.parked === 'object' ? raw.parked[other] : null;
+    if (pk && typeof pk === 'object') {
+      s.parked[other] = {
+        draft: normalizeDraft(pk.draft),
+        genResult: normalizeGenResult(pk.genResult),
+        board: pk.board && typeof pk.board === 'object' ? boardFor(other, pk.board) : null
+      };
+    }
     const st = raw.settings || {};
     s.settings.teamName = str(st.teamName, 40) || s.settings.teamName;
     if (/^#[0-9a-f]{6}$/i.test(st.brand || '')) s.settings.brand = st.brand.toLowerCase();
@@ -414,7 +455,7 @@
     s.settings.lastStartTime = /^\d{1,2}:\d{2}$/.test(st.lastStartTime || '') ? st.lastStartTime : '';
     s.customDrills = uniqueById((Array.isArray(raw.customDrills) ? raw.customDrills : []).map(normalizeDrill));
     s.customPlays = uniqueById((Array.isArray(raw.customPlays) ? raw.customPlays : []).map(normalizePlay));
-    s.board = raw.board && typeof raw.board === 'object' ? BOARD.normalize(raw.board) : null;
+    s.board = raw.board && typeof raw.board === 'object' ? boardFor(s.division, raw.board) : null;
     s.hiddenDrills = strArr(raw.hiddenDrills);
     s.favorites = strArr(raw.favorites);
     s.favPlays = strArr(raw.favPlays);
@@ -447,6 +488,11 @@
 
   let state = loadState();
 
+  /** Gehört ein Eintrag zum aktiven Bereich (Männer- oder Frauenlacrosse)? */
+  const inDiv = (x) => divOf(x) === state.division;
+  /** Wortwahl je Bereich, z. B. W('Spieler', 'Spielerinnen') – mit x nach dem Bereich dieses Eintrags */
+  const W = (men, women, x) => ((x ? divOf(x) : state.division) === 'women' ? women : men);
+
   /** Nur auf dem Gerät speichern. */
   function writeLocal() {
     try {
@@ -476,10 +522,15 @@
   /* =====================================================================
      Drill-Index: Standard-Drills + eigene Drills (+ angepasste Standard-Drills)
      ===================================================================== */
-  const DEFAULT_DRILLS = (Array.isArray(window.CL_DRILLS) ? window.CL_DRILLS : []).map(normalizeDrill);
+  /** Standard-Inhalte beider Bereiche: js/drills.js + js/drills-women.js bzw. js/plays.js + js/plays-women.js */
+  const bothDivs = (men, women) => [['men', men], ['women', women]].reduce((all, [division, list]) =>
+    all.concat((Array.isArray(list) ? list : []).map((x) => Object.assign({}, x, { division }))), []);
+  const DEFAULT_DRILLS = bothDivs(window.CL_DRILLS, window.CL_DRILLS_W).map(normalizeDrill);
   const DEFAULT_IDS = new Set(DEFAULT_DRILLS.map((d) => d.id));
-  let drillMap = new Map();
+  const WOMEN_DRILL_IDS = new Set(DEFAULT_DRILLS.filter((d) => divOf(d) === 'women').map((d) => d.id));
+  let drillMap = new Map();     // aktiver Bereich
   let drillList = [];
+  let otherDrills = new Map();  // der andere Bereich: nur damit Links und offene Trainings weiter funktionieren
 
   /* Login & Team (Details in Abschnitt 5k) */
   const CLOUD_CFG = window.CL_FIREBASE_CONFIG || null;
@@ -503,48 +554,89 @@
   let extraDrills = new Map();                    // in Terminplänen mitgelieferte Drills
   const myUid = () => (cloud.user ? cloud.user.uid : '');
 
+  /** Team-Inhalte gehören immer zum Bereich des Teams – und der ist der aktive. */
+  const asTeamItem = (x) => Object.assign({}, x, { team: true, division: state.division });
+  const otherDiv = () => (state.division === 'women' ? 'men' : 'women');
+
   function rebuildIndex() {
-    const map = new Map();
-    DEFAULT_DRILLS.forEach((d) => map.set(d.id, Object.assign({}, d, { isDefault: true })));
-    teamData.drills.forEach((d) => { if (!DEFAULT_IDS.has(d.id)) map.set(d.id, Object.assign({}, d, { team: true })); });
+    const maps = { men: new Map(), women: new Map() };
+    DEFAULT_DRILLS.forEach((d) => maps[divOf(d)].set(d.id, Object.assign({}, d, { isDefault: true })));
+    teamData.drills.forEach((d) => { if (!DEFAULT_IDS.has(d.id)) maps[state.division].set(d.id, asTeamItem(d)); });
     state.customDrills.forEach((d) => {
-      if (DEFAULT_IDS.has(d.id)) map.set(d.id, Object.assign({}, d, { isDefault: true, modified: true }));
-      else {
+      if (DEFAULT_IDS.has(d.id)) {
+        const division = WOMEN_DRILL_IDS.has(d.id) ? 'women' : 'men';
+        maps[division].set(d.id, Object.assign({}, d, { isDefault: true, modified: true, division }));
+      } else {
+        const map = maps[divOf(d)];
         const t = map.get(d.id);
         map.set(d.id, Object.assign({}, d, { custom: true, shared: !!(t && t.team && t.authorId === myUid()) }));
       }
     });
-    drillMap = map;
-    drillList = Array.from(map.values());
+    drillMap = maps[state.division];
+    drillList = Array.from(drillMap.values());
+    otherDrills = maps[otherDiv()];
   }
 
-  const getDrill = (id) => drillMap.get(id) || extraDrills.get(id) || null;
+  const getDrill = (id) => drillMap.get(id) || extraDrills.get(id) || otherDrills.get(id) || null;
   const allDrills = () => drillList;
   const isHidden = (id) => state.hiddenDrills.indexOf(id) >= 0;
   const isFav = (id) => state.favorites.indexOf(id) >= 0;
   const visibleDrills = () => { const h = new Set(state.hiddenDrills); return drillList.filter((d) => !h.has(d.id)); };
   const getTraining = (id) => state.trainings.find((t) => t.id === id) || null;
   const trainingsUsingDrill = (id) => state.trainings.filter((t) => t.items.some((it) => it.drillId === id));
+  /** Eigene Trainings des aktiven Bereichs */
+  const myTrainings = () => state.trainings.filter(inDiv);
 
-  /* Playbook-Index: Standard-Spielzüge (js/plays.js) + eigene Spielzüge */
-  const DEFAULT_PLAYS = (Array.isArray(window.CL_PLAYS) ? window.CL_PLAYS : []).map(normalizePlay);
+  /* Playbook-Index: Standard-Spielzüge (js/plays.js, js/plays-women.js) + eigene Spielzüge */
+  const DEFAULT_PLAYS = bothDivs(window.CL_PLAYS, window.CL_PLAYS_W).map(normalizePlay);
   const DEFAULT_PLAY_IDS = new Set(DEFAULT_PLAYS.map((p) => p.id));
-  let playMap = new Map();
+  let playMap = new Map();     // aktiver Bereich
   let playList = [];
+  let otherPlays = new Map();  // der andere Bereich (für Links)
   function rebuildPlays() {
-    const map = new Map();
-    DEFAULT_PLAYS.forEach((p) => map.set(p.id, Object.assign({}, p, { isDefault: true })));
-    teamData.plays.forEach((p) => { if (!DEFAULT_PLAY_IDS.has(p.id)) map.set(p.id, Object.assign({}, p, { team: true })); });
+    const maps = { men: new Map(), women: new Map() };
+    DEFAULT_PLAYS.forEach((p) => maps[divOf(p)].set(p.id, Object.assign({}, p, { isDefault: true })));
+    teamData.plays.forEach((p) => { if (!DEFAULT_PLAY_IDS.has(p.id)) maps[state.division].set(p.id, asTeamItem(p)); });
     state.customPlays.forEach((p) => {
       if (DEFAULT_PLAY_IDS.has(p.id)) return;
+      const map = maps[divOf(p)];
       const t = map.get(p.id);
       map.set(p.id, Object.assign({}, p, { custom: true, shared: !!(t && t.team && t.authorId === myUid()) }));
     });
-    playMap = map;
-    playList = Array.from(map.values());
+    playMap = maps[state.division];
+    playList = Array.from(playMap.values());
+    otherPlays = maps[otherDiv()];
   }
-  const getPlay = (id) => playMap.get(id) || null;
+  const getPlay = (id) => playMap.get(id) || otherPlays.get(id) || null;
   const isFavPlay = (id) => state.favPlays.indexOf(id) >= 0;
+  /** Favoriten des aktiven Bereichs (gespeichert wird eine gemeinsame Liste) */
+  const favDrills = () => state.favorites.map((id) => drillMap.get(id)).filter(Boolean);
+  const favPlayList = () => state.favPlays.map((id) => playMap.get(id)).filter(Boolean);
+
+  /** Whiteboard-Zeichnung im richtigen Bereich ablegen (auch wenn inzwischen gewechselt wurde) */
+  function storeBoard(div, board) {
+    if (div === state.division) state.board = board;
+    else state.parked[div] = Object.assign({ draft: null, genResult: null }, state.parked[div], { board });
+  }
+
+  /**
+   * Aktiven Bereich umstellen. Entwurf, Zufalls-Training und Whiteboard bleiben im bisherigen Bereich liegen
+   * und sind beim Zurückwechseln wieder da. Liefert true, wenn sich etwas geändert hat.
+   */
+  function applyDivision(div) {
+    if (!isDiv(div) || div === state.division) return false;
+    const back = state.parked[div] || {};
+    state.parked = { [state.division]: { draft: state.draft, genResult: state.genResult, board: state.board } };
+    state.draft = back.draft || null;
+    state.genResult = back.genResult || null;
+    state.board = back.board || null;
+    state.division = div;
+    resetViewMemory();
+    rebuildIndex();
+    rebuildPlays();
+    save();
+    return true;
+  }
 
   /** Eine Position → diese; mehrere Positionen oder „Team“ → Team-Bereich */
   function sectionOf(d) {
@@ -944,6 +1036,8 @@
     'play-video': (el) => playVideo(el),
     'install-app': () => installApp(),
     'dismiss-install': () => { state.flags.installHintDismissed = true; save(); refresh(); },
+    'div-menu': () => openDivisionSheet(),
+    'div-set': (el) => { const div = el.getAttribute('data-div'); closeAllSheets(() => setDivision(div)); },
     'own-share': (el) => shareOwn(el.getAttribute('data-kind'), el.getAttribute('data-id')),
     'own-unshare': (el) => {
       const kind = el.getAttribute('data-kind');
@@ -988,10 +1082,12 @@
   const posBadge = (p) => '<span class="badge pos-' + p + '">' + esc(POSITIONS[p].label) + '</span>';
   const posBadges = (d) => d.positions.map(posBadge).join('');
   const catBadge = (d) => '<span class="badge badge-soft">' + esc(CATEGORIES[d.category]) + '</span>';
+  /** Über einen Link geöffnet, gehört aber zum anderen Bereich */
+  const divBadge = (x) => (inDiv(x) ? '' : '<span class="badge badge-soft">' + DIVISIONS[divOf(x)].label + '</span>');
   const originBadge = (d) => (d.team ? '<span class="badge badge-team">' + icon('user') + 'von ' + esc(firstName(d.authorName) || 'Team') + '</span>'
     : d.custom ? '<span class="badge badge-custom">' + icon('user') + (d.shared ? 'von dir · geteilt' : 'von dir') + '</span>'
     : d.embedded ? '<span class="badge badge-soft">Aus Terminplan</span>'
-    : d.modified ? '<span class="badge badge-custom">Angepasst</span>' : '');
+    : d.modified ? '<span class="badge badge-custom">Angepasst</span>' : '') + divBadge(d);
   function focusBadge(f) {
     const fi = FOCUS_INFO[f];
     return fi ? '<span class="badge ' + fi.cls + '">' + esc(fi.label) + '</span>' : '';
@@ -1243,6 +1339,7 @@
     const old = existingId ? getTraining(existingId) : null;
     const t = normalizeTraining(Object.assign({}, plan, {
       id: old ? old.id : 't-' + uid(),
+      division: old ? divOf(old) : state.division,
       title: str(plan.title, 120) || defaultTitle(plan.date),
       createdAt: old ? old.createdAt : now,
       updatedAt: now
@@ -1351,7 +1448,7 @@
   }
   function nextTraining() {
     const today = todayISO();
-    return state.trainings
+    return myTrainings()
       .filter((t) => t.date && t.date >= today)
       .sort((a, b) => (a.date + (a.time || '99')).localeCompare(b.date + (b.time || '99')))[0] || null;
   }
@@ -1383,9 +1480,10 @@
     const live = liveTraining();
     const next = nextTraining();
     const draftN = state.draft ? state.draft.items.length : 0;
+    const savedN = myTrainings().length;
     const counts = '<span class="pos-counts">' + POS_ORDER.map((p) => '<span class="badge pos-' + p + '">' + POSITIONS[p].label + ' ' + c[p] + '</span>').join('') + '</span>';
     let html = '<section class="hero">' + FIELD + '<div class="hero-logo">' + logo() + '</div><div class="hero-text">' +
-      '<div class="hero-kicker">' + esc(greeting()) + ', ' + esc(cloud.profile ? firstName(cloud.profile.name) || 'Coach' : 'Coach') + '</div><h2>Was trainieren wir heute?</h2></div></section>';
+      '<div class="hero-kicker">' + esc(greeting()) + ', ' + esc(cloud.profile ? firstName(cloud.profile.name) || 'Coach' : 'Coach') + '</div><h2>Was trainieren wir heute?</h2>' + divChip() + '</div></section>';
     if (live) {
       html += '<div class="notice">' + icon('play') + '<div><b>Training läuft: ' + esc(live.title) + '</b><br>' +
         '<a href="#/live/' + live.id + '">Zum Live-Modus</a></div></div>';
@@ -1402,7 +1500,7 @@
       modeCard('#/drills', 'mode-db', 'drills', 'Drill-Datenbank', vis.length + ' Drills nach Positionen', counts) +
       modeCard('#/zufall', 'mode-rnd', 'dice', 'Zufalls-Training', 'Fokus wählen – fertiges Training in Sekunden') +
       modeCard('#/baustein', 'mode-blk', 'blocks', 'Baustein-Modus', draftN ? plural(draftN, 'Element', 'Elemente') + ' im Entwurf' : 'Training selbst zusammenstellen') +
-      modeCard('#/trainings', 'mode-trn', 'clipboard', 'Meine Trainings', state.trainings.length ? plural(state.trainings.length, 'Training', 'Trainings') + ' gespeichert' : 'Gespeicherte Pläne & Live-Modus') +
+      modeCard('#/trainings', 'mode-trn', 'clipboard', 'Meine Trainings', savedN ? plural(savedN, 'Training', 'Trainings') + ' gespeichert' : 'Gespeicherte Pläne & Live-Modus') +
       '</div>' +
       '<a class="pb-teaser" href="#/playbook"><span class="mode-icon">' + icon('book') + '</span><span class="pb-teaser-text"><b>Playbook</b><small>' +
       plural(playList.length, 'Spielzug', 'Spielzüge') + ' für Attack & Defense · Whiteboard</small></span>' + icon('back', 'chev-r') + '</a>' +
@@ -1468,7 +1566,7 @@
       let out = '';
       if (!list.length) {
         out = '<div class="empty"><div class="empty-icon">' + icon('search') + '</div><h3>Keine Drills gefunden</h3>' +
-          '<p>' + (f.fav && !state.favorites.length ? 'Du hast noch keine Favoriten. Tippe auf den Stern bei einem Drill.' : 'Passe die Suche oder die Filter an – oder erfasse einen eigenen Drill.') + '</p>' +
+          '<p>' + (f.fav && !favDrills().length ? 'Du hast noch keine Favoriten. Tippe auf den Stern bei einem Drill.' : 'Passe die Suche oder die Filter an – oder erfasse einen eigenen Drill.') + '</p>' +
           '<div class="btn-row"><button class="btn" type="button" data-action="reset-filter">Filter zurücksetzen</button>' +
           '<a class="btn btn-primary" href="#/drills/neu">' + icon('plus') + 'Eigener Drill</a></div></div>';
       } else if (f.pos === 'all') {
@@ -1541,7 +1639,7 @@
   const fact = (ic, value, label) => '<div class="fact">' + icon(ic) + '<b>' + esc(value) + '</b><span>' + esc(label) + '</span></div>';
   const sectionCard = (title, ic, body, cls) => '<section class="card' + (cls ? ' ' + cls : '') + '"><h2 class="sec-h">' + icon(ic) + esc(title) + '</h2>' + body + '</section>';
   const htmlList = (arr, tag, cls) => '<' + tag + ' class="' + cls + '">' + arr.map((s) => '<li>' + esc(s) + '</li>').join('') + '</' + tag + '>';
-  const ytSearch = (d) => 'https://www.youtube.com/results?search_query=' + encodeURIComponent(d.search || 'lacrosse ' + d.name);
+  const ytSearch = (d) => 'https://www.youtube.com/results?search_query=' + encodeURIComponent(d.search || W('lacrosse ', 'women\'s lacrosse ', d) + d.name);
   const menuItem = (action, ic, label, small, danger) => '<button class="menu-item' + (danger ? ' is-danger' : '') + '" type="button" data-action="' + action + '">' +
     icon(ic) + '<span>' + esc(label) + (small ? '<small>' + esc(small) + '</small>' : '') + '</span></button>';
 
@@ -1549,7 +1647,7 @@
 
   function drillText(d) {
     const out = ['🥍 ' + d.name, d.positions.map((p) => POSITIONS[p].label).join(', ') + ' · ' + CATEGORIES[d.category] + ' · ' + fmtMin(d.duration) +
-      (d.minPlayers > 1 ? ' · ab ' + d.minPlayers + ' Spielern' : '')];
+      (d.minPlayers > 1 ? ' · ab ' + d.minPlayers + ' ' + W('Spielern', 'Spielerinnen', d) : '')];
     if (d.summary) out.push('', d.summary);
     if (d.setup) out.push('', 'Aufbau: ' + d.setup);
     if (d.steps.length) out.push('', 'Ablauf:', ...d.steps.map((s, i) => (i + 1) + '. ' + s));
@@ -1561,7 +1659,10 @@
   }
 
   const jsStr = (s) => "'" + String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\r?\n/g, '\\n') + "'";
-  /** Drill als Code im Format von js/drills.js */
+  /** Datei mit den Standard-Inhalten des Bereichs – für die Anleitung „Als Code kopieren“ */
+  const codeFile = (kind, x) => 'js/' + kind + DIVISIONS[divOf(x)].suffix + '.js';
+  const codeVar = (kind, x) => 'window.CL_' + kind.toUpperCase() + DIVISIONS[divOf(x)].global + ' = [';
+  /** Drill als Code im Format von js/drills.js bzw. js/drills-women.js */
   function drillCode(d) {
     const o = stripDrill(d);
     const arr = (a) => (a.length ? '[\n' + a.map((x) => '      ' + jsStr(x)).join(',\n') + '\n    ]' : '[]');
@@ -1600,10 +1701,10 @@
     const html = '<section class="detail-head ' + posClass(d) + '">' +
       '<div class="badges">' + posBadges(d) + catBadge(d) + originBadge(d) + (hidden ? '<span class="badge badge-soft">Ausgeblendet</span>' : '') + '</div>' +
       '<h1>' + esc(d.name) + '</h1>' + (d.summary ? '<p class="lead">' + esc(d.summary) + '</p>' : '') + authorLine(d, 'Drill') +
-      '<div class="facts">' + fact('clock', fmtMin(d.duration), 'Dauer') + fact('users', d.minPlayers > 1 ? 'ab ' + d.minPlayers : 'beliebig', 'Spieler') +
+      '<div class="facts">' + fact('clock', fmtMin(d.duration), 'Dauer') + fact('users', d.minPlayers > 1 ? 'ab ' + d.minPlayers : 'beliebig', W('Spieler', 'Spielerinnen', d)) +
       fact('level', lvl, 'Stufe') + fact('goal', d.needsGoalie ? 'nötig' : 'optional', 'Goalie') + '</div></section>' + shareStrip('drills', d) +
       '<div class="action-row">' +
-      '<button class="btn btn-primary" type="button" data-action="add-to-draft" data-id="' + d.id + '">' + icon('plus') + 'Zum Training</button>' +
+      (inDiv(d) ? '<button class="btn btn-primary" type="button" data-action="add-to-draft" data-id="' + d.id + '">' + icon('plus') + 'Zum Training</button>' : '') +
       '<button class="btn fav-toggle' + (fav ? ' is-on' : '') + '" type="button" data-action="toggle-fav" data-id="' + d.id + '" aria-pressed="' + fav + '">' + icon('star') + '<span>' + (fav ? 'Gemerkt' : 'Merken') + '</span></button>' +
       '</div>' +
       (d.video ? videoHtml(d.video) : '') +
@@ -1619,7 +1720,7 @@
       const items = [];
       if (!d.team) items.push(menuItem('drill-edit', 'edit', d.custom ? 'Bearbeiten' : 'Anpassen', d.custom ? '' : 'Eigene Version dieses Standard-Drills'));
       items.push(menuItem('drill-copy', 'copy', 'Als eigenen Drill kopieren', d.team ? 'Eigene Version zum Anpassen' : 'Vorlage für eine Variante'));
-      if (inTeam() && d.custom) {
+      if (inTeam() && d.custom && inDiv(d)) {
         items.push(d.shared ? menuItem('drill-unshare', 'users', 'Nicht mehr mit dem Team teilen', 'Bleibt in deinem privaten Bereich')
           : menuItem('drill-teamshare', 'users', 'Mit Team teilen', 'Alle in „' + cloud.team.name + '“ sehen ihn'));
       }
@@ -1627,7 +1728,7 @@
       items.push(menuItem('drill-share', 'share', 'Beschreibung teilen', 'Als Text, z. B. für WhatsApp oder Mail'));
       if (d.custom || d.modified) {
         items.push(menuItem('drill-file', 'download', 'Als Datei teilen', 'Andere Coaches importieren sie in den Einstellungen'));
-        items.push(menuItem('drill-code', 'code', 'Als Code kopieren', 'Für alle Coaches dauerhaft in js/drills.js'));
+        items.push(menuItem('drill-code', 'code', 'Als Code kopieren', 'Für alle Coaches dauerhaft in ' + codeFile('drills', d)));
       }
       if (d.modified) items.push(menuItem('drill-reset', 'refresh', 'Auf Standard zurücksetzen', 'Deine Anpassungen werden verworfen'));
       if (d.custom) items.push(menuItem('drill-delete', 'trash', 'Löschen', '', true));
@@ -1662,8 +1763,8 @@
         'drill-teamshare': () => shareOwn('drills', id),
         'drill-unshare': () => unshareFromTeam('drills', d, () => { if (d.team) goBack('#/team/drills'); }),
         'drill-file': () => shareOrDownload('drill-' + slug(d.name) + '.json', exportJson('drills', { customDrills: [stripDrill(d)] }), d.name),
-        'drill-code': () => showTextSheet('Code für js/drills.js', drillCode(d),
-          'So wird der Drill für alle Coaches sichtbar: In deinem GitHub-Repository die Datei <code>js/drills.js</code> öffnen, diesen Code direkt unter der Zeile <code>window.CL_DRILLS = [</code> einfügen und speichern (Commit).' +
+        'drill-code': () => showTextSheet('Code für ' + codeFile('drills', d), drillCode(d),
+          'So wird der Drill für alle Coaches sichtbar: In deinem GitHub-Repository die Datei <code>' + codeFile('drills', d) + '</code> öffnen, diesen Code direkt unter der Zeile <code>' + codeVar('drills', d) + '</code> einfügen und speichern (Commit).' +
           (d.modified ? ' Bei einem angepassten Standard-Drill ersetzt du stattdessen den bestehenden Eintrag mit derselben <code>id</code>.' : '')),
         'drill-reset': async () => {
           const ok = await confirmDialog({ title: 'Auf Standard zurücksetzen?', text: 'Deine Anpassungen an „' + d.name + '“ werden verworfen.', ok: 'Zurücksetzen', danger: true });
@@ -1722,8 +1823,10 @@
       d = normalizeDrill({ id: 'neu', positions: [pos], category: drillFilter.cat || (pos === 'alle' ? 'team' : 'technik'), duration: 10 });
       d.name = '';
     }
+    // Neue Drills gehören zum aktiven Bereich, bearbeitete bleiben in ihrem
+    const division = editing ? divOf(editing) : state.division;
     const opt = (val, label, cur) => '<option value="' + val + '"' + (val === cur ? ' selected' : '') + '>' + esc(label) + '</option>';
-    const html = (editing && !editing.custom ? '<div class="notice">' + icon('info') + '<div>Du passt einen Standard-Drill an. Die Änderung gilt nur auf diesem Gerät – „Auf Standard zurücksetzen“ stellt das Original wieder her.</div></div>' : '') +
+    const html = (editing && !editing.custom ? '<div class="notice">' + icon('info') + '<div>Du passt einen Standard-Drill an. Die Änderung gilt nur ' + (cloud.user ? 'für dich' : 'auf diesem Gerät') + ' – „Auf Standard zurücksetzen“ stellt das Original wieder her.</div></div>' : '') +
       '<form class="form" id="drill-form" novalidate>' +
       '<div class="form-error" id="form-error" role="alert" tabindex="-1" hidden></div>' +
       '<section class="form-group"><div class="form-group-head"><h2>Grunddaten</h2></div>' +
@@ -1736,7 +1839,7 @@
       '<label class="field"><span>Dauer (Min.)</span><input name="duration" type="number" inputmode="numeric" min="1" max="120" value="' + d.duration + '"></label>' +
       '<label class="field"><span>Stufe</span><select name="level">' + Object.keys(LEVELS).map((k) => opt(k, LEVELS[k], d.level)).join('') + '</select></label>' +
       '</div><div class="grid-2">' +
-      '<label class="field"><span>Mindestens Spieler</span><input name="minPlayers" type="number" inputmode="numeric" min="1" max="60" value="' + d.minPlayers + '"></label>' +
+      '<label class="field"><span>Mindestens ' + W('Spieler', 'Spielerinnen', { division }) + '</span><input name="minPlayers" type="number" inputmode="numeric" min="1" max="60" value="' + d.minPlayers + '"></label>' +
       '<label class="switch"><span class="switch-text"><b>Goalie nötig</b><small>Ohne Goalie nicht sinnvoll</small></span><input type="checkbox" name="needsGoalie"' + (d.needsGoalie ? ' checked' : '') + '></label>' +
       '</div></section>' +
       '<section class="form-group"><div class="form-group-head"><h2>Erklärung</h2><p>Pflicht ist eine Erklärung (Kurzbeschreibung, Aufbau oder Ablauf) <b>oder</b> ein Video – gerne beides.</p></div>' +
@@ -1749,7 +1852,7 @@
       '<section class="form-group"><div class="form-group-head"><h2>Video</h2><p>Link zu YouTube, Vimeo oder einer Videodatei (.mp4). Tipp: Eigene Videos als „nicht gelistet“ auf YouTube hochladen.</p></div>' +
       '<label class="field"><span>Video-Link</span><input name="video" type="url" inputmode="url" autocomplete="off" placeholder="https://youtu.be/…" value="' + esc(d.video) + '"></label>' +
       '<div id="video-check" aria-live="polite">' + videoCheckHtml(d.video) + '</div>' +
-      '<label class="field"><span>Suchbegriff für YouTube (optional)</span><input name="search" maxlength="120" placeholder="z. B. lacrosse 2v1 drill" value="' + esc(d.search) + '"></label>' +
+      '<label class="field"><span>Suchbegriff für YouTube (optional)</span><input name="search" maxlength="120" placeholder="z. B. ' + W('lacrosse 2v1 drill', 'women&#39;s lacrosse 2v1 drill', { division }) + '" value="' + esc(d.search) + '"></label>' +
       '</section>' +
       '<section class="form-group"><label class="field"><span>Material</span><input name="equipment" placeholder="Bälle, Hütchen, Tor" value="' + esc(d.equipment.join(', ')) + '"><small>Mit Komma trennen</small></label></section>' +
       '<div class="form-actions"><button class="btn" type="button" data-action="form-cancel">Abbrechen</button>' +
@@ -1797,7 +1900,7 @@
         return;
       }
       errEl.hidden = true;
-      const nd = normalizeDrill(Object.assign(data, { id: editing ? editing.id : 'c-' + uid(), updatedAt: Date.now() }));
+      const nd = normalizeDrill(Object.assign(data, { id: editing ? editing.id : 'c-' + uid(), division, updatedAt: Date.now() }));
       const i = state.customDrills.findIndex((x) => x.id === nd.id);
       if (i >= 0) state.customDrills[i] = nd; else state.customDrills.push(nd);
       rebuildIndex();
@@ -1811,6 +1914,7 @@
     return {
       title: editing ? (editing.custom ? 'Drill bearbeiten' : 'Drill anpassen') : 'Neuer Drill',
       subtitle: editing ? editing.name : 'Eigener Drill',
+      keepOnDivision: true,
       back: fallback,
       html,
       mount(root) {
@@ -1866,7 +1970,8 @@
       '<div class="gen-row"><span class="label">Dauer</span><div class="dur-row">' + stepper('duration', 5, fmtMin(p.duration), '5 Minuten weniger', '5 Minuten mehr') +
       '<div class="chips">' + DUR_CHIPS.map((m) => '<button class="chip chip-sm' + (p.duration === m ? ' is-active' : '') + '" type="button" data-dur="' + m + '">' + m + '</button>').join('') + '</div></div></div>' +
       '<div class="gen-row"><span class="label">Fokus</span><div class="focus-grid">' + Object.keys(FOCUS_INFO).map(focusCard).join('') + '</div></div>' +
-      '<div class="gen-row-inline"><span class="label">Spieler<small>inkl. Goalies</small></span>' + stepper('players', 1, p.players, 'Ein Spieler weniger', 'Ein Spieler mehr') + '</div>' +
+      '<div class="gen-row-inline"><span class="label">' + W('Spieler', 'Spielerinnen') + '<small>inkl. Goalies</small></span>' +
+      stepper('players', 1, p.players, W('Ein Spieler weniger', 'Eine Spielerin weniger'), W('Ein Spieler mehr', 'Eine Spielerin mehr')) + '</div>' +
       '<div class="gen-row"><span class="label">Stufe</span><div class="segmented">' +
       [['alle', 'Gemischt'], ['einsteiger', 'Einsteiger'], ['fortgeschritten', 'Erfahren']].map((l) => '<button type="button" data-level="' + l[0] + '" class="' + (p.level === l[0] ? 'is-active' : '') + '" aria-pressed="' + (p.level === l[0]) + '">' + l[1] + '</button>').join('') +
       '</div></div>' +
@@ -2531,7 +2636,7 @@
 
   function viewTrainings() {
     const today = todayISO();
-    const ts = state.trainings.slice();
+    const ts = myTrainings();
     const key = (t) => t.date + ' ' + (t.time || '99:99');
     const upcoming = ts.filter((t) => t.date && t.date >= today).sort((a, b) => key(a).localeCompare(key(b)));
     const undated = ts.filter((t) => !t.date).sort((a, b) => b.updatedAt - a.updatedAt);
@@ -2588,14 +2693,14 @@
       '<h1>' + esc(t.title) + '</h1><p class="lead">' + esc(when) + '</p>' +
       '<div class="facts">' + fact('clock', fmtMin(planTotal(t.items)), 'Dauer') + fact('flag', trainingEnd(t) || '–', 'Ende') +
       fact('list', String(countDrills(t.items)), 'Drills') + fact('layers', String(groups.length), 'Blöcke') + '</div>' +
-      mixHtml(t.items) + '</section>' +
+      mixHtml(t.items) + '</section>' + areaStrip(t) +
       (t.items.length
         ? '<button class="btn btn-primary btn-lg btn-block no-print" type="button" data-action="start-live" data-id="' + id + '">' + icon('play') +
           (running ? 'Weiter (Block ' + (Math.min(L.index, groups.length - 1) + 1) + ' von ' + groups.length + ')' : 'Training starten') + '</button>'
         : '<div class="notice warn">' + icon('warn') + '<div>Dieses Training hat noch keine Elemente.</div></div>') +
       (running ? '<a class="resume-link no-print" href="#/live/' + id + '" data-action="live-restart">Von vorne beginnen</a>' : '') +
-      '<div class="btn-row no-print"><button class="btn" type="button" data-action="t-edit">' + icon('edit') + 'Bearbeiten</button>' +
-      (t.items.length && plannableEvents().length ? '<button class="btn" type="button" data-action="t-event">' + icon('calendar') + 'Für Termin</button>' : '') +
+      '<div class="btn-row no-print">' + (inDiv(t) ? '<button class="btn" type="button" data-action="t-edit">' + icon('edit') + 'Bearbeiten</button>' : '') +
+      (inDiv(t) && t.items.length && plannableEvents().length ? '<button class="btn" type="button" data-action="t-event">' + icon('calendar') + 'Für Termin</button>' : '') +
       '<button class="btn" type="button" data-action="t-share">' + icon('share') + 'Teilen</button></div>' +
       (t.notes ? sectionCard('Notizen', 'note', '<p>' + nl2br(t.notes) + '</p>', 'notes') : '') +
       '<div class="section-title"><span>Ablauf</span><label class="mini-switch no-print"><input type="checkbox" id="expl-toggle"' + (showExpl ? ' checked' : '') + '>Erklärungen</label></div>' +
@@ -2878,6 +2983,7 @@
 
     const view = {
       isLive: true,
+      keepOnDivision: true,
       fullscreen: true,
       title: t.title,
       docTitle: 'Live · ' + t.title,
@@ -2930,13 +3036,19 @@
   const BOARD_UI = { icon, esc, openSheet, closeSheet, toast, confirm: confirmDialog };
   const TYPE_ORDER = Object.keys(PLAY_TYPES);
   const playFilter = { q: '', type: '', src: '' };
+  /** Suche und Filter gelten nur für den Bereich, in dem sie gesetzt wurden */
+  function resetViewMemory() {
+    Object.assign(drillFilter, { q: '', pos: 'all', cat: '', level: '', fav: false, src: '' });
+    Object.assign(pickerFilter, { q: '', pos: 'all', cat: '', fav: false });
+    Object.assign(playFilter, { q: '', type: '', src: '' });
+  }
   const PLAY_SRC = { fav: 'Favoriten', team: 'Vom Team geteilt', mine: 'Meine Spielzüge' };
   let pendingPlayPrefill = null;
 
   const sideBadge = (p) => '<span class="badge ' + SIDES[p.side].cls + '">' + icon(SIDES[p.side].icon) + esc(SIDES[p.side].label) + '</span>';
   const typeBadge = (p) => '<span class="badge badge-soft">' + esc(PLAY_TYPES[p.type]) + '</span>';
   const playOrigin = (p) => (p.team ? '<span class="badge badge-team">' + icon('user') + 'von ' + esc(firstName(p.authorName) || 'Team') + '</span>'
-    : p.custom ? '<span class="badge badge-custom">' + icon('user') + (p.shared ? 'von dir · geteilt' : 'von dir') + '</span>' : '');
+    : p.custom ? '<span class="badge badge-custom">' + icon('user') + (p.shared ? 'von dir · geteilt' : 'von dir') + '</span>' : '') + divBadge(p);
   /** Wer hat den Eintrag erstellt? (Detailansicht von Drills und Spielzügen) */
   function authorLine(x, what) {
     if (x.embedded) return '';
@@ -2986,10 +3098,10 @@
     let html = '';
     if (all) {
       html += '<section class="hero pb-hero">' + FIELD + '<div class="hero-logo">' + logo() + '</div><div class="hero-text">' +
-        '<div class="hero-kicker">Playbook · ' + esc(state.settings.teamName) + '</div><h2>So spielen wir</h2></div></section>' +
+        '<div class="hero-kicker">Playbook · ' + esc(state.settings.teamName) + '</div><h2>So spielen wir</h2>' + divChip() + '</div></section>' +
         '<div class="mode-grid">' +
-        modeCard('#/playbook/attack', 'mode-rnd', 'bolt', 'Attack', plural(cnt('attack'), 'Spielzug', 'Spielzüge') + ' · Aufstellungen, Dodges, Überzahl') +
-        modeCard('#/playbook/defense', 'mode-blk', 'shield', 'Defense', plural(cnt('defense'), 'Spielzug', 'Spielzüge') + ' · Grundstellung, Slides, Clear') +
+        modeCard('#/playbook/attack', 'mode-rnd', 'bolt', 'Attack', plural(cnt('attack'), 'Spielzug', 'Spielzüge') + ' · ' + W('Aufstellungen, Dodges, Überzahl', 'Aufstellungen, Draw, freie Positionen')) +
+        modeCard('#/playbook/defense', 'mode-blk', 'shield', 'Defense', plural(cnt('defense'), 'Spielzug', 'Spielzüge') + ' · ' + W('Grundstellung, Slides, Clear', 'Grundstellung, Hilfe, Clear, Unterzahl')) +
         modeCard('#/gameday', 'mode-gd', 'goal', 'Game Day', 'Spielpläne aus Spielzügen und Bausteinen – bauen in „Mein Profil“, teilen im Team') +
         modeCard('#/whiteboard', 'mode-wb', 'board', 'Whiteboard', 'Taktiktafel mit Ebenen – zeichnen, Schritt für Schritt zeigen, erklären') +
         '</div>';
@@ -3093,7 +3205,7 @@
         icon('star') + '<span>' + (isFavPlay(p.id) ? 'Gemerkt' : 'Merken') + '</span></button></div>' : '') +
       '<section class="card pb-board-card ' + SIDES[p.side].cls + '"><div class="pb-viewer"></div>' +
       '<div class="btn-row"><button class="btn" type="button" data-action="pb-full">' + icon('expand') + 'Vollbild</button>' +
-      '<button class="btn" type="button" data-action="pb-wb">' + icon('board') + 'Im Whiteboard öffnen</button></div></section>' +
+      (inDiv(p) ? '<button class="btn" type="button" data-action="pb-wb">' + icon('board') + 'Im Whiteboard öffnen</button>' : '') + '</div></section>' +
       (layers.length > 1 || layers.some((l) => l.note)
         ? sectionCard('Ablauf Schritt für Schritt', 'list', '<ol class="steps pb-steps">' + layers.map((l, i) =>
           '<li><button class="pb-step" type="button" data-action="pb-step" data-i="' + i + '"><b>' + esc(l.name) + '</b>' + (l.note ? '<span>' + esc(l.note) + '</span>' : '') + '</button></li>').join('') + '</ol>', SIDES[p.side].cls)
@@ -3101,7 +3213,7 @@
       (p.keys.length ? sectionCard('Darauf achten', 'target', htmlList(p.keys, 'ul', 'checks')) : '') +
       (p.mistakes.length ? sectionCard('Häufige Fehler', 'warn', htmlList(p.mistakes, 'ul', 'bullets')) : '') +
       (p.video ? videoHtml(p.video) : '') +
-      '<a class="btn btn-block" href="' + esc(ytSearch({ search: p.search, name: p.name })) + '" target="_blank" rel="noopener">' + icon('video') + 'Videos dazu auf YouTube suchen' + icon('external') + '</a>' +
+      '<a class="btn btn-block" href="' + esc(ytSearch(p)) + '" target="_blank" rel="noopener">' + icon('video') + 'Videos dazu auf YouTube suchen' + icon('external') + '</a>' +
       legendHtml();
   }
 
@@ -3118,10 +3230,10 @@
 
   function stripPlay(p) {
     const o = normalizePlay(p);
-    return {
+    return tagDiv({
       id: o.id, name: o.name, side: o.side, type: o.type, level: o.level, summary: o.summary,
       keys: o.keys, mistakes: o.mistakes, video: o.video, search: o.search, board: BOARD.strip(o.board)
-    };
+    }, o);
   }
   function playCode(p) {
     return '    ' + JSON.stringify(stripPlay(p), null, 2).replace(/\n/g, '\n    ') + ',\n';
@@ -3184,7 +3296,7 @@
   async function openInWhiteboard(p) {
     if (state.board && BOARD.count(state.board) &&
       !(await confirmDialog({ title: 'Whiteboard ersetzen?', text: 'Auf dem Whiteboard ist schon eine Zeichnung. Sie wird durch „' + p.name + '“ ersetzt.', ok: 'Ersetzen' }))) return;
-    state.board = boardForWhiteboard(p.board);
+    state.board = boardFor(state.division, boardForWhiteboard(p.board));
     save();
     go('#/whiteboard');
   }
@@ -3227,7 +3339,7 @@
     const n = gs.filter((g) => g.shared).length;
     let html = mineHead('Meine Game-Day-Pläne', n ? 'Nur für dich · ' + n + ' im Team geteilt' : 'Nur für dich sichtbar') +
       '<section class="card gd-intro"><h2 class="sec-h">' + icon('goal') + 'Game-Day-Baukasten</h2>' +
-      '<p class="small">Stelle den Plan fürs Spiel aus <b>Spielzügen</b> und <b>Bausteinen</b> zusammen – Aufwärmen, Matchups, Face-off, Clear & Ride, Timeout-Plan. ' +
+      '<p class="small">Stelle den Plan fürs Spiel aus <b>Spielzügen</b> und <b>Bausteinen</b> zusammen – Aufwärmen, Matchups, ' + W('Face-off', 'Draw, freie Positionen') + ', Clear & Ride, Timeout-Plan. ' +
       'Danach teilst du ihn mit dem Team oder trägst ihn bei einem Spiel-Termin ein.</p></section>';
     if (!gs.length) {
       html += '<div class="empty"><div class="empty-icon">' + icon('goal') + '</div><h3>Noch keine Game-Day-Pläne</h3><p>Erstelle deinen ersten Plan für das nächste Spiel.</p>' +
@@ -3244,16 +3356,17 @@
     const g = getGamePlan(id);
     if (!g) return Object.assign(messageView('Plan nicht gefunden', 'Diesen Game-Day-Plan gibt es (nicht mehr).', '#/gameday'), { cloudRefresh: ['gameplans'] });
     const own = !!g.custom;
-    const coachEv = inTeam() && isCoachRole();
+    const here = inDiv(g);
+    const coachEv = here && inTeam() && isCoachRole();
     const canRemove = !own && inTeam() && (g.authorId === myUid() || isCoachRole());
     const html = '<section class="detail-head gd-head"><div class="badges"><span class="badge badge-game">' + icon('goal') + 'Game Day</span>' + playOrigin(g) + '</div>' +
       '<h1>' + esc(g.title) + '</h1>' + (g.opponent ? '<p class="ev-series ev-opp">' + icon('shield') + 'Gegner: ' + esc(g.opponent) + '</p>' : '') +
       '<p class="author-line">' + icon('list') + '<span>' + esc(gdCounts(g)) + '</span></p>' + (own ? '' : authorLine(g, 'Plan')) +
       (g.notes ? '<p class="plan-notes">' + nl2br(g.notes) + '</p>' : '') + '</section>' +
-      (own ? shareStrip('gameplans', g) : '') +
+      (own ? shareStrip('gameplans', g) : areaStrip(g)) + (!here ? '' :
       '<div class="action-row">' + (coachEv ? '<button class="btn btn-primary" type="button" data-action="gd-event">' + icon('calendar') + 'Für Spiel-Termin</button>' : '') +
       (own ? '<a class="btn' + (coachEv ? '' : ' btn-primary') + '" href="#/gameday/' + g.id + '/bearbeiten">' + icon('edit') + 'Bearbeiten</a>'
-        : '<button class="btn' + (coachEv ? '' : ' btn-primary') + '" type="button" data-action="gd-copy">' + icon('copy') + 'In meine Pläne</button>') + '</div>' +
+        : '<button class="btn' + (coachEv ? '' : ' btn-primary') + '" type="button" data-action="gd-copy">' + icon('copy') + 'In meine Pläne</button>') + '</div>') +
       '<div class="section-title"><span>Ablauf</span><span>' + g.items.length + '</span></div>' + gameFlowHtml(g);
     return {
       title: g.title, subtitle: own ? 'Mein Game-Day-Plan' : 'Game-Day-Plan des Teams', back: own ? '#/gameday' : '#/team/gameday', docTitle: g.title,
@@ -3264,7 +3377,7 @@
         'gd-menu': () => {
           const items = [];
           if (coachEv) items.push(menuItem('gd-event', 'calendar', 'Für Spiel-Termin', 'Plan bei einem Spiel eintragen'));
-          if (own && inTeam()) {
+          if (own && here && inTeam()) {
             items.push(g.shared ? menuItem('gd-unshare', 'users', 'Nicht mehr mit dem Team teilen', 'Bleibt in „Mein Profil“')
               : menuItem('gd-teamshare', 'users', 'Mit Team teilen', 'Alle in „' + cloud.team.name + '“ sehen ihn'));
           }
@@ -3279,7 +3392,7 @@
         'gd-teamshare': () => shareOwn('gameplans', g.id),
         'gd-unshare': () => unshareFromTeam('gameplans', g, () => { if (!own) goBack('#/team/gameday'); }),
         'gd-copy': () => {
-          const c = normalizeGamePlan(Object.assign({}, g, { id: 'g' + uid(), createdAt: Date.now(), updatedAt: Date.now() }));
+          const c = normalizeGamePlan(Object.assign({}, g, { id: 'g' + uid(), division: state.division, createdAt: Date.now(), updatedAt: Date.now() }));
           state.gamePlans.push(c);
           save();
           toast('In „Mein Profil“ gespeichert', { action: 'Öffnen', onAction: () => { lastTab = 'my-gameday'; go('#/gameday/' + c.id); } });
@@ -3312,7 +3425,7 @@
   let gdWork = null;
   function viewGameBuilder(id, query) {
     const evId = query && isId(query.ev) ? query.ev : '';
-    const key = (id || 'neu') + '|' + evId;
+    const key = (id || 'neu') + '|' + evId + '|' + state.division;
     if (!gdWork || gdWork.key !== key) {
       const ev = evId ? getEvent(evId) : null;
       const src = id ? getGamePlan(id) || (ev && ev.game && ev.game.id === id ? ev.game : null) : null;
@@ -3323,9 +3436,11 @@
       // Plan von jemand anderem (Team oder Termin): als eigene Kopie bearbeiten
       const foreign = !!src && !state.gamePlans.some((x) => x.id === id);
       if (foreign) { g.id = 'g' + uid(); g.createdAt = Date.now(); }
+      if (foreign || !src) { delete g.division; tagDiv(g, state); }
       gdWork = { key, g, isNew: !src, hadEv: !!ev, copyOf: foreign ? src.authorName || (ev && ev.gameBy) || 'Team' : '' };
     }
     const g = gdWork.g;
+    const blocks = GD_BLOCKS[divOf(g)];
     const ev = evId ? getEvent(evId) : null; // direkt nach dem Ansetzen evtl. noch unterwegs
     if (ev && !gdWork.hadEv) {
       // Termin ist erst jetzt geladen: Titel und Gegner übernehmen, falls noch nichts eingetragen ist
@@ -3344,12 +3459,13 @@
       '<div class="section-title"><span>Ablauf</span><span id="gd-count"></span></div><div id="gd-items" class="gd-items"></div>' +
       '<section class="card gd-add"><h2 class="sec-h">' + icon('plus') + 'Baustein hinzufügen</h2>' +
       '<button class="btn btn-primary btn-block" type="button" data-gd-plays>' + icon('layers') + 'Spielzüge aus dem Playbook</button>' +
-      '<div class="chips wrap gd-chips">' + GD_BLOCKS.map((b, i) => '<button class="chip" type="button" data-gd-block="' + i + '">' + icon(b.icon) + esc(b.title) + '</button>').join('') + '</div></section>' +
+      '<div class="chips wrap gd-chips">' + blocks.map((b, i) => '<button class="chip" type="button" data-gd-block="' + i + '">' + icon(b.icon) + esc(b.title) + '</button>').join('') + '</div></section>' +
       '<div class="form-actions"><button class="btn" type="button" data-action="gd-cancel">Abbrechen</button>' +
       '<button class="btn btn-primary" type="submit">' + icon('check') + (ev ? 'Für Termin festlegen' : 'Speichern') + '</button></div></form>';
     return {
       title: gdWork.isNew ? 'Neuer Game-Day-Plan' : gdWork.copyOf ? 'Kopie bearbeiten' : 'Plan bearbeiten', subtitle: 'Game Day', back, html, docTitle: 'Game-Day-Baukasten',
       cloudRefresh: evId && !ev ? ['events'] : false,
+      keepOnDivision: true,
       on: { 'gd-cancel': () => { gdWork = null; go(back); } },
       mount(root) {
         const form = $('#gd-form', root);
@@ -3388,7 +3504,7 @@
           if (b.hasAttribute('data-gd-down')) { const i = +b.getAttribute('data-gd-down'); if (i < g.items.length - 1) swap(i, i + 1); return; }
           if (b.hasAttribute('data-gd-rm')) { g.items.splice(+b.getAttribute('data-gd-rm'), 1); renderItems(); return; }
           if (b.hasAttribute('data-gd-block')) {
-            const blk = GD_BLOCKS[+b.getAttribute('data-gd-block')];
+            const blk = blocks[+b.getAttribute('data-gd-block')];
             g.items.push({ k: 'block', title: blk.title, note: '' });
             renderItems();
             const last = box.querySelector('.gd-item:last-child textarea');
@@ -3440,17 +3556,17 @@
     function openMenu() {
       const items = [];
       if (p.custom) items.push(menuItem('pb-edit', 'edit', 'Bearbeiten'));
-      if (inTeam() && p.custom) {
+      if (inTeam() && p.custom && inDiv(p)) {
         items.push(p.shared ? menuItem('pb-unshare', 'users', 'Nicht mehr mit dem Team teilen', 'Bleibt in deinem privaten Bereich')
           : menuItem('pb-teamshare', 'users', 'Mit Team teilen', 'Alle in „' + cloud.team.name + '“ sehen ihn'));
       }
       if (inTeam() && p.team && (p.authorId === myUid() || isCoachRole())) items.push(menuItem('pb-unshare', 'trash', 'Aus dem Team entfernen', 'Für alle im Team', true));
       items.push(menuItem('pb-copy', 'copy', 'Als eigenen Spielzug kopieren', 'Vorlage für eine Variante'));
-      items.push(menuItem('pb-link', 'share', 'Link teilen', 'Spieler öffnen den Spielzug direkt in der App'));
+      items.push(menuItem('pb-link', 'share', 'Link teilen', W('Spieler', 'Spielerinnen', p) + ' öffnen den Spielzug direkt in der App'));
       items.push(menuItem('pb-text', 'note', 'Als Text teilen', 'Erklärung für WhatsApp oder Mail'));
       if (p.custom) {
         items.push(menuItem('pb-file', 'download', 'Als Datei teilen', 'Andere Coaches importieren sie in den Einstellungen'));
-        items.push(menuItem('pb-code', 'code', 'Als Code kopieren', 'Für alle dauerhaft in js/plays.js'));
+        items.push(menuItem('pb-code', 'code', 'Als Code kopieren', 'Für alle dauerhaft in ' + codeFile('plays', p)));
         items.push(menuItem('pb-delete', 'trash', 'Löschen', '', true));
       }
       openSheet({ title: p.name, body: '<div class="menu-list">' + items.join('') + '</div>' });
@@ -3482,8 +3598,9 @@
         'pb-teamshare': () => shareOwn('plays', p.id),
         'pb-unshare': () => unshareFromTeam('plays', p, () => { if (p.team) goBack('#/team/spielzuege'); }),
         'pb-file': () => shareOrDownload('spielzug-' + slug(p.name) + '.json', exportJson('plays', { customPlays: [Object.assign(stripPlay(p), { updatedAt: p.updatedAt })] }), p.name),
-        'pb-code': () => showTextSheet('Code für js/plays.js', playCode(p),
-          'So sehen alle Spieler und Coaches den Spielzug: In deinem GitHub-Repository die Datei <code>js/plays.js</code> öffnen, diesen Code direkt unter der Zeile <code>window.CL_PLAYS = [</code> einfügen und speichern (Commit).'),
+        'pb-code': () => showTextSheet('Code für ' + codeFile('plays', p), playCode(p),
+          'So sehen alle ' + W('Spieler', 'Spielerinnen', p) + ' und Coaches den Spielzug: In deinem GitHub-Repository die Datei <code>' + codeFile('plays', p) +
+          '</code> öffnen, diesen Code direkt unter der Zeile <code>' + codeVar('plays', p) + '</code> einfügen und speichern (Commit).'),
         'pb-delete': async () => {
           const ok = await confirmDialog({ title: 'Spielzug löschen?', text: '„' + p.name + '“ wird endgültig gelöscht.' + (p.shared ? ' Er wird auch aus dem Team entfernt.' : ''), ok: 'Löschen', danger: true });
           if (!ok) return;
@@ -3540,7 +3657,7 @@
           rebuildPlays();
           if (!save()) return;
           requestPersistence();
-          toast('Ins Playbook übernommen');
+          toast(inDiv(np) ? 'Ins Playbook übernommen' : 'Übernommen – im Playbook von ' + DIVISIONS[divOf(np)].label);
           go('#/spielzug/' + np.id, true);
         }
       }
@@ -3579,22 +3696,24 @@
     if (id && (!editing || !editing.custom)) {
       return messageView('Nicht bearbeitbar', 'Standard-Spielzüge kannst du über „⋯ → Als eigenen Spielzug kopieren“ als Vorlage für eine eigene Version verwenden.', id ? '#/spielzug/' + id : '#/playbook');
     }
+    // Neue Spielzüge gehören zum aktiven Bereich, bearbeitete bleiben in ihrem
+    const division = editing ? divOf(editing) : state.division;
     let d;
     if (editing) d = normalizePlay(JSON.parse(JSON.stringify(editing)));
     else if (pendingPlayPrefill) {
-      d = normalizePlay(Object.assign({}, pendingPlayPrefill, { id: 'neu' }));
+      d = normalizePlay(Object.assign({}, pendingPlayPrefill, { id: 'neu', division }));
       if (!pendingPlayPrefill.name) d.name = '';
       pendingPlayPrefill = null;
     } else {
       const side = SIDES[query.side] ? query.side : 'attack';
-      d = normalizePlay({ id: 'neu', side, board: BOARD.empty(side) });
+      d = normalizePlay({ id: 'neu', division, side, board: BOARD.empty(side, division) });
       d.name = '';
     }
     const opt = (val, label, cur) => '<option value="' + val + '"' + (val === cur ? ' selected' : '') + '>' + esc(label) + '</option>';
     const html = '<form class="form" id="play-form" novalidate>' +
       '<div class="form-error" id="form-error" role="alert" tabindex="-1" hidden></div>' +
       '<section class="form-group"><div class="form-group-head"><h2>Grunddaten</h2></div>' +
-      '<label class="field"><span>Name *</span><input name="name" maxlength="120" autocomplete="off" placeholder="z. B. Dodge von X mit Crease-Cut" value="' + esc(d.name) + '"></label>' +
+      '<label class="field"><span>Name *</span><input name="name" maxlength="120" autocomplete="off" placeholder="' + W('z. B. Dodge von X mit Crease-Cut', 'z. B. Give &amp; Go von oben', d) + '" value="' + esc(d.name) + '"></label>' +
       '<div class="field"><span>Seite *</span><div class="segmented" id="pf-side">' + Object.keys(SIDES).map((k) =>
         '<button type="button" data-side="' + k + '" class="' + (d.side === k ? 'is-active' : '') + '" aria-pressed="' + (d.side === k) + '">' + esc(SIDES[k].label) + '</button>').join('') + '</div></div>' +
       '<div class="grid-2"><label class="field"><span>Art</span><select name="type">' + TYPE_ORDER.map((k) => opt(k, PLAY_TYPES[k], d.type)).join('') + '</select></label>' +
@@ -3610,7 +3729,7 @@
       '<section class="form-group"><div class="form-group-head"><h2>Video</h2><p>Link zu YouTube, Vimeo oder einer Videodatei (.mp4) – z. B. ein Spielausschnitt. Tipp: Eigene Videos als „nicht gelistet“ auf YouTube hochladen.</p></div>' +
       '<label class="field"><span>Video-Link</span><input name="video" type="url" inputmode="url" autocomplete="off" placeholder="https://youtu.be/…" value="' + esc(d.video) + '"></label>' +
       '<div id="video-check" aria-live="polite">' + videoCheckHtml(d.video) + '</div>' +
-      '<label class="field"><span>Suchbegriff für YouTube (optional)</span><input name="search" maxlength="120" placeholder="z. B. lacrosse 2-3-1 offense" value="' + esc(d.search) + '"></label></section>' +
+      '<label class="field"><span>Suchbegriff für YouTube (optional)</span><input name="search" maxlength="120" placeholder="z. B. ' + W('lacrosse 2-3-1 offense', 'women&#39;s lacrosse 2-3-1 offense', d) + '" value="' + esc(d.search) + '"></label></section>' +
       '<div class="form-actions"><button class="btn" type="button" data-action="form-cancel">Abbrechen</button>' +
       '<button class="btn btn-primary" type="submit">' + icon('check') + 'Speichern</button></div></form>';
 
@@ -3645,6 +3764,7 @@
         mistakes: lines(fd.get('mistakes')),
         video: str(fd.get('video'), 500),
         search: fd.get('search'),
+        division,
         board: d.board
       };
       const errs = [];
@@ -3675,6 +3795,7 @@
     return {
       title: editing ? 'Spielzug bearbeiten' : 'Neuer Spielzug',
       subtitle: editing ? editing.name : 'Eigener Spielzug',
+      keepOnDivision: true,
       back: fallback,
       tab: 'pb-' + d.side,
       html,
@@ -3735,7 +3856,8 @@
   }
 
   function viewWhiteboard() {
-    if (!state.board) state.board = BOARD.empty('attack');
+    const div = state.division;
+    if (!state.board) state.board = BOARD.empty('attack', div);
     let ed = null;
     return {
       title: 'Whiteboard',
@@ -3746,7 +3868,7 @@
         ed = BOARD.mountEditor($('.wb-host', root), state.board, BOARD_UI, {
           title: 'Whiteboard',
           onBack: () => goBack('#/playbook'),
-          onChange: (b) => { state.board = b; saveSoon(); },
+          onChange: (b) => { storeBoard(div, b); saveSoon(); },
           menu: [
             { icon: 'check', label: 'Als Spielzug speichern', small: 'Mit Namen, Erklärung und Video ins Playbook', run: (api) => {
               const b = api.getBoard();
@@ -3754,16 +3876,16 @@
               go('#/spielzug/neu');
             } },
             { icon: 'book', label: 'Spielzug als Vorlage laden', small: 'Einen Spielzug aus dem Playbook aufs Whiteboard holen', run: (api) => pickPlay((p) => {
-              api.setBoard(boardForWhiteboard(p.board));
+              api.setBoard(boardFor(div, boardForWhiteboard(p.board)));
               toast('„' + p.name + '“ geladen – mit ↶ rückgängig');
             }) },
-            { icon: 'plus', label: 'Neues leeres Whiteboard', small: 'Lässt sich mit ↶ rückgängig machen', run: (api) => api.setBoard(BOARD.empty(api.getBoard().view)) }
+            { icon: 'plus', label: 'Neues leeres Whiteboard', small: 'Lässt sich mit ↶ rückgängig machen', run: (api) => api.setBoard(BOARD.empty(api.getBoard().view, div)) }
           ]
         });
       },
       cleanup() {
         if (!ed) return;
-        state.board = ed.getBoard();
+        storeBoard(div, ed.getBoard());
         ed.destroy();
         ed = null;
         save();
@@ -3784,7 +3906,9 @@
     let drills = 0;
     let trainings = 0;
     let plays = 0;
+    let elsewhere = 0;
     const newTrainings = [];
+    [raw.customDrills, raw.trainings, raw.gamePlans, raw.customPlays].forEach((l) => { if (Array.isArray(l)) elsewhere += l.filter((x) => !inDiv(x)).length; });
     (Array.isArray(raw.customDrills) ? raw.customDrills : []).forEach((x) => {
       if (!x || !isId(x.id)) return;
       const d = normalizeDrill(x);
@@ -3813,7 +3937,7 @@
       else if (p.updatedAt > (state.customPlays[i].updatedAt || 0)) { state.customPlays[i] = p; plays++; }
     });
     if (raw.kind === 'backup') {
-      if (raw.board && typeof raw.board === 'object' && !(state.board && BOARD.count(state.board))) state.board = BOARD.normalize(raw.board);
+      if (raw.board && typeof raw.board === 'object' && inDiv(raw) && !(state.board && BOARD.count(state.board))) state.board = boardFor(state.division, raw.board);
       state.favorites = Array.from(new Set(state.favorites.concat(strArr(raw.favorites))));
       state.hiddenDrills = Array.from(new Set(state.hiddenDrills.concat(strArr(raw.hiddenDrills))));
       const st = raw.settings || {};
@@ -3831,6 +3955,7 @@
     if (trainings) parts.push(plural(trainings, 'Training', 'Trainings'));
     if (plays) parts.push(plural(plays, 'Spielzug', 'Spielzüge'));
     if (!parts.length) { toast('Nichts Neues – alles war schon vorhanden.'); return; }
+    if (elsewhere) parts.push('teils bei ' + DIVISIONS[otherDiv()].label);
     if (newTrainings.length === 1) toast('Importiert: ' + parts.join(', '), { action: 'Öffnen', onAction: () => go('#/trainings/' + newTrainings[0].id) });
     else toast('Importiert: ' + parts.join(', '));
   }
@@ -3853,7 +3978,9 @@
     const ua = navigator.userAgent;
     const os = /iphone|ipad|ipod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 'ios' : /android/i.test(ua) ? 'android' : 'desktop';
     const swatch = (c) => '<button class="swatch' + (c === s.brand ? ' is-active' : '') + '" type="button" data-color="' + c + '" style="--sw:' + c + '" aria-label="Teamfarbe ' + c + '" aria-pressed="' + (c === s.brand) + '"></button>';
-    const html = sectionCard('Team', 'users',
+    const stdN = (div) => DEFAULT_DRILLS.filter((d) => divOf(d) === div).length;
+    // Mit Konto steht die Auswahl unter „Konto“ (Bereich und Team gehören dort zusammen)
+    const html = (cloud.user ? '' : divisionCard()) + sectionCard('Team', 'users',
       '<label class="field"><span>Teamname</span><input id="s-team" maxlength="40" autocomplete="off" value="' + esc(s.teamName) + '"></label>' +
       '<div class="field"><span>Teamfarbe</span><div class="swatches" id="s-swatches">' + BRAND_PRESETS.map(swatch).join('') +
       '<label class="swatch swatch-custom' + (BRAND_PRESETS.indexOf(s.brand) < 0 ? ' is-active' : '') + '" title="Eigene Farbe">' + icon('edit') +
@@ -3866,7 +3993,10 @@
         '<label class="switch"><span class="switch-text"><b>Signal im Live-Modus</b><small>Ton und Vibration, wenn die Zeit eines Blocks abgelaufen ist</small></span>' +
         '<input type="checkbox" id="s-sound"' + (s.sound ? ' checked' : '') + '></label>') +
       sectionCard('Daten & Backup', 'download',
-        '<p class="small muted">Eigene Drills, Spielzüge, Trainings und Favoriten sind nur auf diesem Gerät gespeichert. Mit einem Backup überträgst du sie auf ein anderes Gerät oder an andere Coaches. Beim Import wird zusammengeführt – es wird nichts gelöscht.</p>' +
+        '<p class="small muted">Eigene Drills, Spielzüge, Trainings und Favoriten sind ' + (cloud.user
+          ? 'in deinem Konto gespeichert und auf allen deinen Geräten gleich. Ein Backup ist eine zusätzliche Kopie, z. B. für andere Coaches.'
+          : 'nur auf diesem Gerät gespeichert. Mit einem Backup überträgst du sie auf ein anderes Gerät oder an andere Coaches.') +
+        ' Beim Import wird zusammengeführt – es wird nichts gelöscht.</p>' +
         '<p class="stats">' + plural(customN, 'eigener Drill', 'eigene Drills') + (modN ? ' · ' + plural(modN, 'angepasster', 'angepasste') : '') +
         ' · ' + plural(state.customPlays.length, 'eigener Spielzug', 'eigene Spielzüge') +
         ' · ' + plural(state.trainings.length, 'Training', 'Trainings') + ' · ' + plural(state.favorites.length, 'Favorit', 'Favoriten') + '</p>' +
@@ -3882,8 +4012,8 @@
         '<div class="install-os' + (os === 'desktop' ? ' is-current' : '') + '"><b>Computer (Chrome / Edge)</b><ol><li>Auf das Installieren-Symbol rechts in der Adressleiste klicken</li></ol></div>' +
         '</div>' + (deferredPrompt ? '<button class="btn btn-primary btn-block" type="button" data-action="install-app">' + icon('download') + 'Jetzt installieren</button>' : '')) +
       sectionCard('Über', 'info',
-        '<p class="small muted">Trainingsplaner für ' + esc(s.teamName) + ' · Version ' + APP_VERSION + ' · ' + DEFAULT_DRILLS.length +
-        ' Standard-Drills. Läuft komplett im Browser und funktioniert nach dem ersten Laden auch offline.</p>' +
+        '<p class="small muted">Trainingsplaner für ' + esc(s.teamName) + ' · Version ' + APP_VERSION + ' · ' + stdN('women') + ' Standard-Drills für Frauen- und ' + stdN('men') +
+        ' für Männerlacrosse. Läuft komplett im Browser und funktioniert nach dem ersten Laden auch offline.</p>' +
         '<button class="btn btn-block" type="button" data-action="s-update">' + icon('refresh') + 'Nach Updates suchen</button>');
 
     function setBrand(c, live) {
@@ -3954,6 +4084,7 @@
             settings: { teamName: s.teamName, brand: s.brand, theme: s.theme, defaultDuration: s.defaultDuration, sound: s.sound },
             customDrills: state.customDrills,
             customPlays: state.customPlays,
+            division: state.division,
             board: state.board,
             trainings: state.trainings,
             gamePlans: state.gamePlans,
@@ -3963,7 +4094,7 @@
           shareOrDownload('cl-trainer-backup-' + todayISO() + '.json', data, 'Backup Trainingsplaner');
         },
         's-unhide': () => {
-          state.hiddenDrills = [];
+          state.hiddenDrills = state.hiddenDrills.filter((x) => !drillMap.has(x));
           save();
           refresh();
           toast('Alle Drills sind wieder sichtbar');
@@ -4024,6 +4155,7 @@
   let migratedCount = 0;
   const suggestRolls = {};
   const JOIN_KEY = 'cl-join-code';
+  const JOIN_DIV_KEY = 'cl-join-div';
 
   const loggedIn = () => !!cloud.user;
   const inTeam = () => !!(cloud.user && cloud.teamId && cloud.member && cloud.team);
@@ -4213,11 +4345,12 @@
     if (own) return Object.assign({}, own, { custom: true, shared: !!(t && t.authorId === myUid()) });
     return t ? Object.assign({}, t, { team: true }) : null;
   }
-  const myGamePlans = () => state.gamePlans.map((g) => getGamePlan(g.id)).filter(Boolean).sort((a, b) => b.updatedAt - a.updatedAt);
+  const myGamePlans = () => state.gamePlans.filter(inDiv).map((g) => getGamePlan(g.id)).filter(Boolean).sort((a, b) => b.updatedAt - a.updatedAt);
   /** Im Team geteilte Pläne, die nicht (mehr) in „Mein Profil“ liegen */
   const teamPlansOthers = () => teamData.gameplans.filter((g) => !state.gamePlans.some((x) => x.id === g.id))
     .map((g) => getGamePlan(g.id)).filter(Boolean).sort((a, b) => (b.sharedAt || 0) - (a.sharedAt || 0));
-  const gdBlock = (title) => GD_BLOCKS.find((b) => b.title === title) || GD_BLOCKS[GD_BLOCKS.length - 1];
+  const ALL_GD_BLOCKS = GD_BLOCKS.men.concat(GD_BLOCKS.women);
+  const gdBlock = (title) => ALL_GD_BLOCKS.find((b) => b.title === title) || ALL_GD_BLOCKS[ALL_GD_BLOCKS.length - 1];
   /** Spielzüge eines Plans (für Termin-Karte, Teilen und Zählen) */
   function playsOfPlan(g) {
     const seen = new Set();
@@ -4344,8 +4477,15 @@
   function pendingJoinCode() {
     try { return cleanCode(localStorage.getItem(JOIN_KEY) || ''); } catch (e) { return ''; }
   }
-  function setPendingJoin(code) {
-    try { if (code) localStorage.setItem(JOIN_KEY, code); else localStorage.removeItem(JOIN_KEY); } catch (e) { /* egal */ }
+  /** Bereich aus dem Einladungslink ('' = unbekannt, z. B. bei einem älteren Link) */
+  function pendingJoinDiv() {
+    try { const v = localStorage.getItem(JOIN_DIV_KEY); return isDiv(v) && pendingJoinCode() ? v : ''; } catch (e) { return ''; }
+  }
+  function setPendingJoin(code, div) {
+    try {
+      if (code) localStorage.setItem(JOIN_KEY, code); else localStorage.removeItem(JOIN_KEY);
+      if (code && isDiv(div)) localStorage.setItem(JOIN_DIV_KEY, div); else localStorage.removeItem(JOIN_DIV_KEY);
+    } catch (e) { /* egal */ }
   }
 
   function withTimeout(p, ms) {
@@ -4393,11 +4533,15 @@
   function normalizeProfile(d) {
     const names = {};
     if (isObj(d.teamNames)) Object.keys(d.teamNames).forEach((k) => { if (isId(k)) names[k] = str(d.teamNames[k], 60); });
+    const divs = {};
+    if (isObj(d.teamDivs)) Object.keys(d.teamDivs).forEach((k) => { if (isId(k) && isDiv(d.teamDivs[k])) divs[k] = d.teamDivs[k]; });
     return {
       name: str(d.name, 60),
       positions: posList(d.positions),
+      division: isDiv(d.division) ? d.division : '',   // '' = noch nicht gewählt (Profil von früher)
       teams: strArr(d.teams),
       teamNames: names,
+      teamDivs: divs,
       activeTeam: isId(d.activeTeam) ? d.activeTeam : '',
       favorites: strArr(d.favorites),
       favPlays: strArr(d.favPlays)
@@ -4410,7 +4554,7 @@
     role: ROLES[d.role] ? d.role : 'player',
     joinedAt: Number(d.joinedAt) || 0
   });
-  const normalizeTeam = (d, id) => ({ id, name: str(d.name, 60) || 'Team', inviteCode: cleanCode(d.inviteCode), createdBy: str(d.createdBy, 80) });
+  const normalizeTeam = (d, id) => ({ id, name: str(d.name, 60) || 'Team', division: divOf(d), inviteCode: cleanCode(d.inviteCode), createdBy: str(d.createdBy, 80) });
   function normalizeEventPlan(p) {
     if (!isObj(p) || !Array.isArray(p.items)) return null;
     return {
@@ -4497,6 +4641,8 @@
     if (!currentView) return;
     // Abgemeldet oder Freigabe entzogen: jede Ansicht sofort sperren
     if (!currentView.gate && gateBlocks()) { closeAllSheetsSilently(); cloudPending = false; refresh(); return; }
+    // Bereich gewechselt (auch auf einem anderen Gerät): alles neu aufbauen – ausser beim Erfassen und im Live-Modus
+    if (topics.has('division') && !currentView.keepOnDivision) { closeAllSheetsSilently(); cloudPending = false; refresh(); return; }
     if (!wantsRefresh(currentView, topics)) { renderTopbar(currentView); return; }
     if (sheets.length || isEditing()) { cloudPending = true; return; }
     cloudPending = false;
@@ -4540,6 +4686,7 @@
     state.draft = null;
     state.genResult = null;
     state.live = null;
+    Object.keys(state.parked).forEach((k) => { state.parked[k] = { draft: null, genResult: null, board: state.parked[k].board || null }; });
     state.syncMeta = defaultSyncMeta();
     writeLocal();
     rebuildIndex();
@@ -4691,7 +4838,7 @@
       if (pendingProfile) {
         const p = pendingProfile;
         pendingProfile = null;
-        writeProfile(p.name, p.positions);
+        writeProfile(p.name, p.positions, p.division);
       }
       if (cloud.teamId) attachTeam('');
       cloudChanged('auth');
@@ -4699,6 +4846,8 @@
     }
     const p = normalizeProfile(doc);
     cloud.profile = p;
+    // Das aktive Team bestimmt den Bereich, ohne Team die Wahl im Profil
+    const moved = applyDivision(p.activeTeam ? teamDivOf(p.activeTeam) : p.division);
     const remoteFav = JSON.stringify([p.favorites.slice().sort(), p.favPlays.slice().sort()]);
     if (synced.fav === null) {
       // erstes Laden: unveränderte lokale Favoriten ersetzen, sonst zusammenführen
@@ -4719,6 +4868,7 @@
     if (cloud.approved === true && p.activeTeam !== cloud.teamId) attachTeam(p.activeTeam);
     requestApproval();
     cloudChanged('auth', 'fav');
+    if (moved) cloudChanged('division');
   }
 
   const schedulePush = debounce(pushPrivate, 400);
@@ -4786,16 +4936,76 @@
   }
 
   /* ---------- Profil ---------- */
-  function writeProfile(name, positions) {
+  function writeProfile(name, positions, division) {
     const db = cloud.driver.db;
     const u = cloud.user.uid;
     const now = Date.now();
     const data = cloud.profile
       ? { name, positions, updatedAt: now }
-      : { name, positions, teams: [], teamNames: {}, activeTeam: '', favorites: state.favorites, favPlays: state.favPlays, createdAt: now, updatedAt: now };
+      : { name, positions, division: isDiv(division) ? division : '', teams: [], teamNames: {}, teamDivs: {}, activeTeam: '', favorites: state.favorites, favPlays: state.favPlays, createdAt: now, updatedAt: now };
     db.set('users/' + u, data, true).catch(writeError);
     (cloud.profile ? cloud.profile.teams : []).forEach((tid) => {
       db.update('teams/' + tid + '/members/' + u, { name, positions }).catch(() => { /* nicht mehr Mitglied */ });
+    });
+  }
+
+  /* ---------- Bereich: Frauen- oder Männerlacrosse ---------- */
+  /** Bereich eines eigenen Teams; Teams von früher haben keine Angabe und sind Männer-Teams. */
+  const teamDivOf = (tid) => (cloud.profile && cloud.profile.teamDivs[tid]) || 'men';
+  const hasTeamIn = (div) => !!cloud.profile && cloud.profile.teams.some((t) => teamDivOf(t) === div);
+  /** Profil von früher ohne Team: Bereich wurde noch nie gewählt */
+  const needsDivision = () => !!(cloud.user && cloud.profile && !cloud.profile.division && !cloud.profile.activeTeam);
+
+  /** Bereich wechseln. Mit Konto gilt die Wahl auf allen Geräten, und das passende Team wird aktiv. */
+  function setDivision(div) {
+    if (!isDiv(div)) return;
+    const done = () => toast('Du bist jetzt bei ' + DIVISIONS[div].label + '.');
+    const p = cloud.profile;
+    if (cloud.user && p) {
+      if (div === state.division && !needsDivision()) return;
+      const activeTeam = p.teams.find((t) => teamDivOf(t) === div) || '';
+      cloud.driver.db.set('users/' + cloud.user.uid, { division: div, activeTeam, updatedAt: Date.now() }, true).catch(writeError);
+      done();
+      return;
+    }
+    if (cloud.status === 'loading') { toast('Einen Moment – dein Profil wird noch geladen.'); return; }
+    if (applyDivision(div)) { refresh(); done(); }
+  }
+
+  /** Zeigt auf den Hauptseiten den aktiven Bereich; antippen öffnet den Wechsel. */
+  function divChip() {
+    return '<button class="div-chip" type="button" data-action="div-menu" aria-label="Bereich: ' + DIVISIONS[state.division].label + '. Wechseln">' +
+      DIVISIONS[state.division].label + icon('down') + '</button>';
+  }
+  const DIV_TEXT = 'Drills, Playbook, Trainings, Game-Day-Pläne und Teams sind getrennt. Beim Wechseln geht nichts verloren.';
+  function openDivisionSheet() {
+    const sub = (k) => (cloud.profile ? (hasTeamIn(k) ? cloud.profile.teamNames[cloud.profile.teams.find((t) => teamDivOf(t) === k)] || DIVISIONS[k].team : 'Noch kein Team') : '');
+    openSheet({
+      title: 'Bereich wählen',
+      body: '<p class="small muted">' + DIV_TEXT + '</p><div class="menu-list">' + Object.keys(DIVISIONS).map((k) =>
+        '<button class="menu-item" type="button" data-action="div-set" data-div="' + k + '">' + icon(k === state.division ? 'check' : 'users') +
+        '<span>' + DIVISIONS[k].label + '<small>' + esc([k === state.division ? 'Aktiv' : '', sub(k)].filter(Boolean).join(' · ')) + '</small></span></button>').join('') + '</div>'
+    });
+  }
+  function divisionCard() {
+    return '<section class="card"><h2 class="sec-h">' + icon('users') + 'Bereich</h2><div class="segmented" role="group" aria-label="Frauen- oder Männerlacrosse">' +
+      Object.keys(DIVISIONS).map((k) => '<button type="button" data-action="div-set" data-div="' + k + '" class="' + (k === state.division ? 'is-active' : '') + '" aria-pressed="' + (k === state.division) + '">' +
+        DIVISIONS[k].label + '</button>').join('') + '</div><p class="small muted div-note">' + DIV_TEXT + '</p></section>';
+  }
+  /** Auswahl in Formularen (Anmeldung, Profil, neues Team) */
+  function divisionChoice(legend, selected, note) {
+    return '<fieldset class="field"><legend>' + esc(legend) + '</legend><div class="div-options">' + Object.keys(DIVISIONS).map((k) =>
+      '<label class="check-chip"><input type="radio" name="division" value="' + k + '"' + (selected === k ? ' checked' : '') + '><span>' + DIVISIONS[k].label + '</span></label>').join('') +
+      '</div>' + (note ? '<small>' + esc(note) + '</small>' : '') + '</fieldset>';
+  }
+  const DIV_MISSING = 'Bitte wähle Frauen- oder Männerlacrosse.';
+  /** Einmalige Frage für Profile von früher, die noch in keinem Team sind */
+  function divisionView(base) {
+    return Object.assign(base, {
+      html: '<section class="hero">' + FIELD + '<div class="hero-logo">' + logo() + '</div><div class="hero-text"><div class="hero-kicker">' + esc(state.settings.teamName) + '</div><h2>Was spielst du?</h2></div></section>' +
+        '<section class="card"><p>Frauen- und Männerlacrosse haben neu je einen eigenen Bereich mit Drills, Playbook, Trainings und Team.</p>' +
+        '<div class="btn-row">' + Object.keys(DIVISIONS).map((k) => '<button class="btn btn-primary btn-lg" type="button" data-action="div-set" data-div="' + k + '">' + DIVISIONS[k].label + '</button>').join('') + '</div>' +
+        '<p class="small muted">Du kannst später unter „Mein Profil“ → Konto jederzeit wechseln.</p></section>'
     });
   }
 
@@ -4864,8 +5074,12 @@
           if (!still()) return;
           cloud.team = d ? normalizeTeam(d, tid) : null;
           cloud.teamLoaded = true;
-          if (cloud.team && cloud.profile && cloud.profile.teamNames[tid] !== cloud.team.name) {
-            db.set('users/' + mine, { teamNames: { [tid]: cloud.team.name } }, true).catch(() => {});
+          if (cloud.team && cloud.profile) {
+            const fix = {};
+            if (cloud.profile.teamNames[tid] !== cloud.team.name) fix.teamNames = { [tid]: cloud.team.name };
+            // z. B. mit einer älteren App-Version beigetreten
+            if (teamDivOf(tid) !== cloud.team.division) Object.assign(fix, { teamDivs: { [tid]: cloud.team.division }, division: cloud.team.division });
+            if (Object.keys(fix).length) db.set('users/' + mine, fix, true).catch(() => {});
           }
           cloudChanged('auth');
         }, err));
@@ -4915,15 +5129,21 @@
     cloud.error = '';
     attachTeam('');
     if (p && cloud.user && p.teams.indexOf(tid) >= 0) {
-      const teams = p.teams.filter((x) => x !== tid);
-      cloud.driver.db.set('users/' + cloud.user.uid, { teams, activeTeam: teams[0] || '', updatedAt: Date.now() }, true).catch(writeError);
+      cloud.driver.db.set('users/' + cloud.user.uid, withoutTeam(tid), true).catch(writeError);
     }
     if (!deliberate) toast(name ? 'Du bist nicht mehr Mitglied von „' + name + '“.' : 'Du bist nicht mehr Mitglied dieses Teams.');
     cloudChanged('auth', 'drills', 'plays', 'gameplans', 'events');
   }
 
+  /** Profil-Felder nach dem Verlassen eines Teams: weiter mit einem Team desselben Bereichs, sonst mit einem anderen eigenen Team */
+  function withoutTeam(tid) {
+    const teams = cloud.profile.teams.filter((x) => x !== tid);
+    const next = teams.find((x) => teamDivOf(x) === state.division) || teams[0] || '';
+    return { teams, activeTeam: next, division: next ? teamDivOf(next) : state.division, updatedAt: Date.now() };
+  }
+
   /* ---------- Team: erstellen, beitreten, verlassen ---------- */
-  async function createTeam(name) {
+  async function createTeam(name, division) {
     const db = cloud.driver.db;
     const u = cloud.user.uid;
     const p = cloud.profile;
@@ -4931,10 +5151,10 @@
     const code = newCode();
     const now = Date.now();
     await withTimeout(db.batch([
-      { op: 'set', path: 'teams/' + tid, data: { name, createdBy: u, createdAt: now, inviteCode: code, place: '' } },
+      { op: 'set', path: 'teams/' + tid, data: { name, division, createdBy: u, createdAt: now, inviteCode: code, place: '' } },
       { op: 'set', path: 'teams/' + tid + '/members/' + u, data: { name: p.name, positions: p.positions, role: 'admin', joinedAt: now } },
-      { op: 'set', path: 'invites/' + code, data: { teamId: tid, teamName: name, createdBy: u, createdAt: now } },
-      { op: 'set', path: 'users/' + u, data: { teams: union(p.teams, [tid]), teamNames: { [tid]: name }, activeTeam: tid, updatedAt: now }, merge: true }
+      { op: 'set', path: 'invites/' + code, data: { teamId: tid, teamName: name, division, createdBy: u, createdAt: now } },
+      { op: 'set', path: 'users/' + u, data: { teams: union(p.teams, [tid]), teamNames: { [tid]: name }, teamDivs: { [tid]: division }, division, activeTeam: tid, updatedAt: now }, merge: true }
     ]));
   }
 
@@ -4946,11 +5166,12 @@
     if (!inv || !isId(inv.teamId)) { const e = new Error('invalid-code'); e.code = 'invalid-code'; throw e; }
     const tid = inv.teamId;
     const teamName = str(inv.teamName, 60) || 'Team';
+    const division = divOf(inv);   // der Einladungscode bestimmt den Bereich
     const now = Date.now();
     const existing = await withTimeout(db.get('teams/' + tid + '/members/' + u)).catch(() => null);
     const ops = [];
     if (!existing) ops.push({ op: 'set', path: 'teams/' + tid + '/members/' + u, data: { name: p.name, positions: p.positions, role: 'player', joinedAt: now, invite: code } });
-    ops.push({ op: 'set', path: 'users/' + u, data: { teams: union(p.teams, [tid]), teamNames: { [tid]: teamName }, activeTeam: tid, updatedAt: now }, merge: true });
+    ops.push({ op: 'set', path: 'users/' + u, data: { teams: union(p.teams, [tid]), teamNames: { [tid]: teamName }, teamDivs: { [tid]: division }, division, activeTeam: tid, updatedAt: now }, merge: true });
     await withTimeout(db.batch(ops));
     return teamName;
   }
@@ -4971,20 +5192,21 @@
     if (!ok) return;
     const tid = cloud.teamId;
     const u = cloud.user.uid;
-    const teams = cloud.profile.teams.filter((x) => x !== tid);
+    const next = withoutTeam(tid);
+    const moved = next.division !== state.division;
     leavingTeam = tid;
     try {
       await withTimeout(cloud.driver.db.batch([
         { op: 'delete', path: 'teams/' + tid + '/members/' + u },
-        { op: 'set', path: 'users/' + u, data: { teams, activeTeam: teams[0] || '', updatedAt: Date.now() }, merge: true }
+        { op: 'set', path: 'users/' + u, data: next, merge: true }
       ]));
-      toast('Team verlassen');
+      toast('Team verlassen' + (moved ? ' – du bist jetzt bei ' + DIVISIONS[next.division].label + '.' : ''));
     } catch (e) { leavingTeam = ''; writeError(e); }
   }
 
   function switchTeam(tid) {
     if (!cloud.profile || cloud.profile.activeTeam === tid) return;
-    cloud.driver.db.set('users/' + cloud.user.uid, { activeTeam: tid, updatedAt: Date.now() }, true).catch(writeError);
+    cloud.driver.db.set('users/' + cloud.user.uid, { activeTeam: tid, division: teamDivOf(tid), updatedAt: Date.now() }, true).catch(writeError);
   }
 
   /* ---------- Teilen im Team ---------- */
@@ -5087,7 +5309,7 @@
 
   /** Fokus aus den Positionen der Zusagen ableiten (z. B. nur Angreifer → Attack). */
   function suggestFocus(yes) {
-    if (!yes.length) return { focus: 'balanced', reason: 'Noch keine Zusagen – darum vorerst ein ausgeglichenes Training. Der Vorschlag passt sich an, sobald sich Spieler anmelden.' };
+    if (!yes.length) return { focus: 'balanced', reason: 'Noch keine Zusagen – darum vorerst ein ausgeglichenes Training. Der Vorschlag passt sich an, sobald sich ' + W('Spieler', 'Spielerinnen') + ' anmelden.' };
     let A = 0;
     let D = 0;
     let G = 0;
@@ -5104,11 +5326,13 @@
     });
     if (A + D === 0 && G > 0) return { focus: 'goalie', reason: 'Angemeldet sind nur Goalies – darum Fokus Goalie.' };
     if (A + D === 0) return { focus: 'balanced', reason: 'Bei den Zusagen ist noch keine Position im Profil hinterlegt – darum ausgeglichen.' };
-    if (G >= 2 && G / yes.length >= 0.3) return { focus: 'goalie', reason: 'Viele Goalies dabei – darum Fokus Goalie mit Schützen.' };
+    if (G >= 2 && G / yes.length >= 0.3) return { focus: 'goalie', reason: 'Viele Goalies dabei – darum Fokus Goalie mit ' + W('Schützen', 'Schützinnen') + '.' };
     const share = A / (A + D);
-    if (share >= 0.7) return { focus: 'attack', reason: share >= 0.99 ? 'Angemeldet sind nur Angreifer – darum Fokus Attack.' : 'Vor allem Angreifer angemeldet – darum Fokus Attack.' };
-    if (share <= 0.3) return { focus: 'defense', reason: share <= 0.01 ? 'Angemeldet sind nur Verteidiger – darum Fokus Defense.' : 'Vor allem Verteidiger angemeldet – darum Fokus Defense.' };
-    return { focus: 'balanced', reason: 'Angreifer und Verteidiger gemischt – darum ausgeglichen mit Positions-Stationen.' };
+    const att = W('Angreifer', 'Angreiferinnen');
+    const def = W('Verteidiger', 'Verteidigerinnen');
+    if (share >= 0.7) return { focus: 'attack', reason: (share >= 0.99 ? 'Angemeldet sind nur ' + att : 'Vor allem ' + att + ' angemeldet') + ' – darum Fokus Attack.' };
+    if (share <= 0.3) return { focus: 'defense', reason: (share <= 0.01 ? 'Angemeldet sind nur ' + def : 'Vor allem ' + def + ' angemeldet') + ' – darum Fokus Defense.' };
+    return { focus: 'balanced', reason: att + ' und ' + def + ' gemischt – darum ausgeglichen mit Positions-Stationen.' };
   }
 
   /** Trainingsvorschlag für einen Termin – für alle im Team gleich (gleicher Zufallswert). */
@@ -5118,7 +5342,7 @@
     const players = ro.yes;
     const f = suggestFocus(players);
     const goalies = players.filter((x) => x.positions.indexOf('goalie') >= 0).length;
-    const pool = DEFAULT_DRILLS.concat(teamData.drills.filter((d) => !DEFAULT_IDS.has(d.id)));
+    const pool = DEFAULT_DRILLS.filter(inDiv).concat(teamData.drills.filter((d) => !DEFAULT_IDS.has(d.id)));
     const res = GEN.generate(pool, {
       focus: f.focus,
       duration: ev.duration,
@@ -5231,14 +5455,14 @@
     if (!plan) return null;
     let added = false;
     plan.drills.forEach((d) => {
-      if (!drillMap.has(d.id)) { state.customDrills.push(normalizeDrill(Object.assign({}, d, { updatedAt: Date.now() }))); added = true; }
+      if (!drillMap.has(d.id)) { state.customDrills.push(normalizeDrill(Object.assign({}, d, { division: state.division, updatedAt: Date.now() }))); added = true; }
     });
     if (added) rebuildIndex();
     const id = 'ev-' + ev.id;
     const old = getTraining(id);
     const now = Date.now();
     const t = normalizeTraining({
-      id, title: ev.title, date: ev.date, time: ev.time, targetDuration: ev.duration, focus: plan.focus, source: 'baustein',
+      id, division: state.division, title: ev.title, date: ev.date, time: ev.time, targetDuration: ev.duration, focus: plan.focus, source: 'baustein',
       notes: old ? old.notes : ev.note, items: cloneItems(plan.items), createdAt: old ? old.createdAt : now, updatedAt: now
     });
     if (old) state.trainings[state.trainings.indexOf(old)] = t;
@@ -5294,13 +5518,14 @@
       return lock(Object.assign(base, {
         html: '<section class="hero">' + FIELD + '<div class="hero-logo">' + logo() + '</div><div class="hero-text"><div class="hero-kicker">' + esc(state.settings.teamName) + '</div><h2>Nur für Team-Mitglieder</h2></div></section>' +
           sectionCard('Mit deinem Konto siehst du', 'users', '<ul class="checks"><li>„Mein Profil“ mit dem Baukasten für eigene Drills und Game-Day-Pläne</li>' +
-            '<li>alle Drills und den Trainingsplaner</li><li>das Playbook mit allen Spielzügen</li>' +
+            '<li>Drills, Trainingsplaner und Playbook – für Frauen- und Männerlacrosse je ein eigener Bereich</li>' +
             '<li>Termine, An- und Abmeldung und alles, was dein Team teilt</li></ul>') +
           '<div class="btn-row"><a class="btn btn-primary btn-lg" href="#/profil" data-action="go-login">' + icon('user') + 'Anmelden oder Profil erstellen</a></div>' +
           '<p class="small muted center">Neue Profile werden zuerst von der Admin-Person freigegeben.</p>',
         on: { 'go-login': () => { authMode = 'login'; go('#/profil'); } }
       }));
     }
+    if (needsDivision() && cloud.approved === true) return divisionView(base);
     if (cloud.user.uid === known && cloud.approved !== false) return null;
     if (!cloud.profileLoaded) return Object.assign(base, { loading: true, html: rulesNotice() + loadingHtml('Profil wird geladen …') });
     if (!cloud.profile) return lock(Object.assign(base, { html: '<div class="empty"><h3>Fast geschafft</h3><p>Bitte vervollständige zuerst dein Profil.</p><div class="btn-row"><a class="btn btn-primary" href="#/profil">Zum Profil</a></div></div>' }));
@@ -5334,11 +5559,12 @@
 
   function joinCreateHtml() {
     const code = pendingJoinCode();
+    const own = W('euer Team', 'euer Frauen-Team');
     return '<section class="card join-card"><h2 class="sec-h">' + icon('users') + 'Team beitreten</h2>' +
       '<p class="small muted">Den Einladungscode bekommst du von einem Coach oder Admin deines Teams.</p>' +
       '<div class="join-row"><input class="input code-input" id="join-code" maxlength="9" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD-EFGH" aria-label="Einladungscode" value="' + esc(fmtCode(code)) + '">' +
       '<button class="btn btn-primary" type="button" data-action="team-join">Beitreten</button></div></section>' +
-      '<section class="card"><h2 class="sec-h">' + icon('plus') + 'Neues Team</h2><p class="small muted">Du bist Coach und dein Team ist noch nicht in der App? Erstelle es – du wirst Admin und kannst alle einladen.</p>' +
+      '<section class="card"><h2 class="sec-h">' + icon('plus') + 'Neues Team</h2><p class="small muted">Du bist Coach und ' + own + ' ist noch nicht in der App? Erstelle es – du wirst Admin und kannst alle einladen.</p>' +
       '<button class="btn btn-block" type="button" data-action="team-create">' + icon('plus') + 'Team erstellen</button></section>';
   }
 
@@ -5359,20 +5585,36 @@
         } catch (e) { el.disabled = false; toast(cloudErrorText(e)); }
       },
       'join-dismiss': () => { setPendingJoin(''); refresh(); },
-      'team-create': () => openSheet({
+      'team-hint-off': () => { state.flags.womenTeamHintOff = true; save(); refresh(); },
+      'team-create': (src) => openSheet({
         title: 'Team erstellen',
-        body: '<label class="field"><span>Name des Teams</span><input id="team-name" maxlength="60" autocomplete="off" value="' + esc(state.settings.teamName) + '"></label>' +
-          '<p class="small muted">Du wirst Admin. Danach lädst du Spieler und Coaches mit einem Code ein.</p>',
+        body: '<form class="form" id="tc-form" novalidate><div class="form-error" id="form-error" role="alert" tabindex="-1" hidden></div>' +
+          divisionChoice('Für wen ist das Team?', newTeamDiv(src), 'Lässt sich später nicht mehr ändern.') +
+          '<label class="field"><span>Name des Teams</span><input id="team-name" maxlength="60" autocomplete="off" value=""></label>' +
+          '<p class="small muted">Du wirst Admin. Danach lädst du alle mit einem Code ein.</p></form>',
         foot: '<button class="btn" type="button" data-sheet-close>Abbrechen</button><button class="btn btn-primary" type="button" data-team-ok>Erstellen</button>',
         onMount(el) {
           const inp = el.querySelector('#team-name');
           const btn = el.querySelector('[data-team-ok]');
+          const form = el.querySelector('#tc-form');
+          const picked = () => { const r = form.querySelector('[name="division"]:checked'); return r ? r.value : ''; };
+          let edited = false;
+          // Namensvorschlag passend zur Auswahl, bis jemand selbst tippt
+          const suggest = () => { if (!edited) inp.value = state.settings.teamName + (picked() === 'women' ? ' Frauen' : ''); };
+          suggest();
+          inp.addEventListener('input', () => { edited = true; });
+          form.addEventListener('change', suggest);
+          form.addEventListener('submit', (e) => { e.preventDefault(); btn.click(); });
           btn.addEventListener('click', async () => {
             const name = str(inp.value, 60);
+            const div = picked();
+            const errEl = el.querySelector('#form-error');
+            errEl.hidden = !!div;
+            if (!div) { errEl.textContent = DIV_MISSING; errEl.focus({ preventScroll: true }); return; }
             if (!name) { inp.focus(); return; }
             btn.disabled = true;
             try {
-              await createTeam(name);
+              await createTeam(name, div);
               closeSheet(() => {
                 toast('Team „' + name + '“ erstellt', { action: 'Einladen', onAction: openInvite });
                 go('#/team/mitglieder');
@@ -5388,7 +5630,7 @@
         openSheet({
           title: 'Team wechseln',
           body: '<div class="menu-list">' + p.teams.map((tid) => '<button class="menu-item" type="button" data-pick-team="' + esc(tid) + '">' + icon(tid === p.activeTeam ? 'check' : 'users') +
-            '<span>' + esc(p.teamNames[tid] || 'Team') + (tid === p.activeTeam ? '<small>Aktuelles Team</small>' : '') + '</span></button>').join('') +
+            '<span>' + esc(p.teamNames[tid] || 'Team') + '<small>' + DIVISIONS[teamDivOf(tid)].label + (tid === p.activeTeam ? ' · aktuelles Team' : '') + '</small></span></button>').join('') +
             '<button class="menu-item" type="button" data-pick-team="">' + icon('plus') + '<span>Weiterem Team beitreten oder neues erstellen</span></button></div>',
           onMount(el) {
             el.addEventListener('click', (e) => {
@@ -5413,14 +5655,28 @@
     };
   }
 
+  /** Vorauswahl beim Erstellen: Knopf mit festem Bereich, sonst der aktive – ausser man hat dort schon ein Team */
+  function newTeamDiv(src) {
+    const d = src && src.getAttribute ? src.getAttribute('data-div') : '';
+    return isDiv(d) ? d : hasTeamIn(state.division) ? '' : state.division;
+  }
+  /** Admins des Männer-Teams: Hinweis, solange sie in keinem Frauen-Team sind */
+  function womenTeamHint() {
+    if (state.division !== 'men' || !isAdminRole() || state.flags.womenTeamHintOff || hasTeamIn('women')) return '';
+    return '<div class="card install-card">' + icon('users') + '<div><b>Frauen-Team anlegen</b><p>Das Frauen-Team läuft getrennt: mit eigenen Terminen, Mitgliedern, Drills und Spielzügen. ' +
+      'Du wirst Admin und lädst die Spielerinnen mit einem eigenen Link ein.</p><div class="btn-row"><button class="btn btn-primary btn-sm" type="button" data-action="team-create" data-div="women">' + icon('plus') + 'Frauen-Team anlegen</button></div></div>' +
+      '<button class="icon-btn" type="button" data-action="team-hint-off" aria-label="Hinweis ausblenden">' + icon('x') + '</button></div>';
+  }
+
   function openInvite() {
     if (!inTeam()) return;
     let code = cloud.team.inviteCode;
-    const share = (c) => 'Komm ins Team „' + cloud.team.name + '“ im Trainingsplaner von ' + state.settings.teamName + ':\n' + appUrl() + '#/beitreten?code=' + c +
-      '\n\nOder in der App unter Team → Profil den Code ' + fmtCode(c) + ' eingeben.';
+    const division = cloud.team.division;
+    const share = (c) => 'Komm ins Team „' + cloud.team.name + '“ im Trainingsplaner von ' + state.settings.teamName + ':\n' + appUrl() + '#/beitreten?code=' + c + '&team=' + DIVISIONS[division].param +
+      '\n\nOder in der App unter Mein Profil → Konto den Code ' + fmtCode(c) + ' eingeben.';
     openSheet({
       title: 'Ins Team einladen',
-      body: '<p>Mit diesem Code treten Spieler und Coaches „' + esc(cloud.team.name) + '“ bei:</p>' +
+      body: '<p>Mit diesem Code treten ' + W('Spieler', 'Spielerinnen') + ' und Coaches „' + esc(cloud.team.name) + '“ bei:</p>' +
         '<div class="invite-code" id="inv-code">' + esc(fmtCode(code) || '–') + '</div>' +
         '<p class="small muted">Neue Mitglieder sind zuerst Spieler/in. Admins machen sie danach bei Bedarf zu Coaches.</p>' +
         (isCoachRole() ? '<button class="btn btn-ghost btn-block" type="button" data-inv-new>' + icon('refresh') + 'Neuen Code erstellen (alter wird ungültig)</button>' : ''),
@@ -5433,7 +5689,7 @@
           nb.addEventListener('click', async () => {
             const next = newCode();
             const ops = [
-              { op: 'set', path: 'invites/' + next, data: { teamId: cloud.teamId, teamName: cloud.team.name, createdBy: cloud.user.uid, createdAt: Date.now() } },
+              { op: 'set', path: 'invites/' + next, data: { teamId: cloud.teamId, teamName: cloud.team.name, division, createdBy: cloud.user.uid, createdAt: Date.now() } },
               { op: 'update', path: 'teams/' + cloud.teamId, data: { inviteCode: next } }
             ];
             if (code) ops.unshift({ op: 'delete', path: 'invites/' + code });
@@ -5491,7 +5747,8 @@
       '<button type="button" data-action="auth-mode" data-mode="login" class="' + (signup ? '' : 'is-active') + '" aria-pressed="' + !signup + '">Anmelden</button>' +
       '<button type="button" data-action="auth-mode" data-mode="signup" class="' + (signup ? 'is-active' : '') + '" aria-pressed="' + signup + '">Neues Profil</button></div>' +
       '<form class="form auth-form" id="auth-form" novalidate><div class="form-error" id="form-error" role="alert" tabindex="-1" hidden></div>' +
-      (signup ? '<label class="field"><span>Vor- und Nachname</span><input name="name" maxlength="60" autocomplete="name" placeholder="z. B. Lena Muster"></label>' + positionChips([]) : '') +
+      (signup ? divisionChoice('Was spielst du?', pendingJoinDiv(), 'Danach richten sich Drills, Playbook und Team. Du kannst später wechseln.') +
+        '<label class="field"><span>Vor- und Nachname</span><input name="name" maxlength="60" autocomplete="name" placeholder="z. B. Lena Muster"></label>' + positionChips([]) : '') +
       '<label class="field"><span>E-Mail</span><input name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" value="' + esc(authMail) + '"></label>' +
       '<label class="field"><span>Passwort</span><input name="password" type="password" autocomplete="' + (signup ? 'new-password' : 'current-password') + '">' +
       (signup ? '<small>Mindestens 6 Zeichen. Nutze ein Passwort, das du sonst nirgends verwendest.</small>' : '') + '</label>' +
@@ -5520,9 +5777,11 @@
           errEl.hidden = true;
           let name = '';
           let positions = [];
+          const division = fd.get('division') || '';
           if (signup) {
             name = str(fd.get('name'), 60);
             positions = posList(fd.getAll('positions'));
+            if (!isDiv(division)) { showErr(DIV_MISSING); return; }
             if (!name) { showErr('Bitte deinen Namen eingeben – so erkennt dich dein Team.'); return; }
           }
           if (!email) { showErr('Bitte die E-Mail-Adresse eingeben.'); return; }
@@ -5533,7 +5792,7 @@
           if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
           try {
             if (signup) {
-              pendingProfile = { name, positions };
+              pendingProfile = { name, positions, division };
               await withTimeout(cloud.driver.auth.signUp(email, pw), 20000);
               toast('Willkommen, ' + firstName(name) + '!');
             } else {
@@ -5563,8 +5822,10 @@
 
   function viewCompleteProfile(base) {
     const html = '<section class="card"><h2 class="sec-h">' + icon('user') + 'Profil vervollständigen</h2>' +
-      '<p class="small muted">Angemeldet als ' + esc(cloud.user.email) + '. Wie heisst du?</p>' +
-      '<form class="form" id="cp-form" novalidate><label class="field"><span>Vor- und Nachname</span><input name="name" maxlength="60" autocomplete="name"></label>' +
+      '<p class="small muted">Angemeldet als ' + esc(cloud.user.email) + '.</p>' +
+      '<form class="form" id="cp-form" novalidate><div class="form-error" id="form-error" role="alert" tabindex="-1" hidden></div>' +
+      divisionChoice('Was spielst du?', pendingJoinDiv(), 'Danach richten sich Drills, Playbook und Team. Du kannst später wechseln.') +
+      '<label class="field"><span>Vor- und Nachname</span><input name="name" maxlength="60" autocomplete="name"></label>' +
       positionChips([]) + '<button class="btn btn-primary btn-block" type="submit">Speichern</button></form></section>' +
       '<div class="btn-row"><button class="btn btn-ghost" type="button" data-action="auth-logout">' + icon('logout') + 'Abmelden</button></div>';
     return Object.assign(base, {
@@ -5574,9 +5835,13 @@
           e.preventDefault();
           const fd = new FormData(e.target);
           const name = str(fd.get('name'), 60);
+          const division = fd.get('division') || '';
+          const errEl = $('#form-error', e.target);
+          errEl.hidden = isDiv(division);
+          if (!isDiv(division)) { errEl.textContent = DIV_MISSING; errEl.focus({ preventScroll: true }); return; }
           if (!name) { e.target.elements.name.focus(); return; }
           if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
-          writeProfile(name, posList(fd.getAll('positions')));
+          writeProfile(name, posList(fd.getAll('positions')), division);
         });
       },
       on: { 'auth-logout': () => doSignOut() }
@@ -5668,6 +5933,7 @@
     if (!cloud.profile) return viewCompleteProfile(base);
     const wait = approvalView(base);
     if (wait) return wait;
+    if (needsDivision() && !pendingJoinCode()) return divisionView(base);
     const p = cloud.profile;
     const code = pendingJoinCode();
     const row = (href, ic, label, sub, n) => '<a class="menu-item" href="' + href + '">' + icon(ic) + '<span>' + esc(label) + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span>' +
@@ -5676,14 +5942,13 @@
       '<p class="small muted">' + esc(cloud.user.email) + '</p><div class="badges">' + (ppBadges(p.positions) || '<span class="badge badge-soft">Keine Position</span>') + '</div></div>' +
       '<button class="icon-btn" type="button" data-action="profile-edit" aria-label="Profil bearbeiten" title="Profil bearbeiten">' + icon('edit') + '</button></section>';
     if (code && !(inTeam() && cloud.team.inviteCode === code)) {
-      html += '<div class="notice">' + icon('users') + '<div><b>Einladung erhalten</b><br>Code ' + esc(fmtCode(code)) + ' – jetzt dem Team beitreten?' +
+      html += '<div class="notice">' + icon('users') + '<div><b>Einladung erhalten</b><br>Code ' + esc(fmtCode(code)) + ' – jetzt dem ' + (pendingJoinDiv() ? DIVISIONS[pendingJoinDiv()].team : 'Team') + ' beitreten?' +
         '<div class="btn-row" style="margin-top:10px"><button class="btn btn-primary btn-sm" type="button" data-action="team-join">Beitreten</button>' +
         '<button class="btn btn-sm" type="button" data-action="join-dismiss">Später</button></div></div></div>';
     }
-    html += '<div class="section-title"><span>Team</span></div>';
+    html += divisionCard() + '<div class="section-title"><span>Team</span></div>';
     if (inTeam()) {
-      html += '<section class="card team-card"><div class="team-card-head">' + logo() + '<div><h2>' + esc(cloud.team.name) + '</h2><p class="small muted">' +
-        esc(ROLES[cloud.member.role]) + ' · ' + plural(cloud.members.length, 'Mitglied', 'Mitglieder') + '</p></div></div>' +
+      html += '<section class="card team-card"><div class="team-card-head">' + logo() + '<div><h2>' + esc(cloud.team.name) + '</h2><p class="small muted">' + teamMeta() + '</p></div></div>' +
         '<div class="btn-row"><a class="btn" href="#/team">' + icon('calendar') + 'Termine</a><button class="btn" type="button" data-action="team-invite">' + icon('share') + 'Einladen</button></div>' +
         '<div class="btn-row">' + (p.teams.length > 1 ? '<button class="btn btn-ghost btn-sm" type="button" data-action="team-switch">' + icon('refresh') + 'Team wechseln</button>' : '<button class="btn btn-ghost btn-sm" type="button" data-action="team-switch">' + icon('plus') + 'Weiteres Team</button>') +
         '<button class="btn btn-ghost btn-sm danger-text" type="button" data-action="team-leave">' + icon('logout') + 'Verlassen</button></div></section>';
@@ -5711,7 +5976,7 @@
 
   function viewJoin(query) {
     const code = cleanCode(query.code);
-    if (code) setPendingJoin(code);
+    if (code) setPendingJoin(code, Object.keys(DIVISIONS).find((k) => DIVISIONS[k].param === query.team) || '');
     go(inTeam() ? '#/profil' : cloud.user ? '#/team' : '#/profil', true);
     return null;
   }
@@ -5741,14 +6006,19 @@
     const wait = approvalView(base);
     if (wait) return wait;
     if (!cloud.teamId) {
+      const o = otherDiv();
       return Object.assign(base, {
-        html: '<div class="empty compact"><div class="empty-icon">' + icon('users') + '</div><h3>Noch in keinem Team</h3><p>Tritt deinem Team bei oder erstelle ein neues.</p></div>' + joinCreateHtml(),
+        html: '<div class="empty compact"><div class="empty-icon">' + icon('users') + '</div><h3>Noch in keinem ' + DIVISIONS[state.division].team + '</h3><p>Tritt deinem Team bei oder erstelle ein neues.</p>' +
+          (hasTeamIn(o) ? '<div class="btn-row"><button class="btn" type="button" data-action="div-set" data-div="' + o + '">' + icon('refresh') + 'Zum ' + DIVISIONS[o].team + '</button></div>' : '') + '</div>' + joinCreateHtml(),
         on: Object.assign(teamActions(), base.on)
       });
     }
     if (!inTeam()) return Object.assign(base, { html: rulesNotice() + loadingHtml('Team wird geladen …') });
     return null;
   }
+
+  /** Zeile unter dem Teamnamen: Bereich, eigene Rolle, Grösse */
+  const teamMeta = () => esc([DIVISIONS[cloud.team.division].team, ROLES[cloud.member.role], plural(cloud.members.length, 'Mitglied', 'Mitglieder')].join(' · '));
 
   function rsvpQuick(ev) {
     const mine = ev.rsvp[cloud.user.uid];
@@ -5806,8 +6076,9 @@
     const up = cloud.events.filter((e) => e.date >= today);
     const past = cloud.events.filter((e) => e.date < today).reverse();
     const coach = isCoachRole();
-    let html = rulesNotice() + '<div class="team-strip">' + logo() + '<div><b>' + esc(cloud.team.name) + '</b><small>' + esc(ROLES[cloud.member.role]) + ' · ' + plural(cloud.members.length, 'Mitglied', 'Mitglieder') + '</small></div>' +
-      '<button class="btn btn-sm" type="button" data-action="team-invite">' + icon('share') + 'Einladen</button></div>' + myResponsibilityNotice(14);
+    let html = rulesNotice() + '<div class="team-strip">' + logo() + '<div><b>' + esc(cloud.team.name) + '</b><small>' + teamMeta() + '</small></div>' +
+      (cloud.profile.teams.length > 1 ? '<button class="icon-btn" type="button" data-action="team-switch" aria-label="Team wechseln" title="Team wechseln">' + icon('refresh') + '</button>' : '') +
+      '<button class="btn btn-sm" type="button" data-action="team-invite">' + icon('share') + 'Einladen</button></div>' + womenTeamHint() + myResponsibilityNotice(14);
     if (!up.length) {
       html += '<div class="empty"><div class="empty-icon">' + icon('calendar') + '</div><h3>Keine Termine geplant</h3>' +
         '<p>' + (coach ? 'Setze das nächste Training oder Spiel an – auf Wunsch gleich für mehrere Wochen.' : 'Sobald ein Coach Trainings oder Spiele ansetzt, meldest du dich hier an oder ab.') + '</p>' +
@@ -5950,7 +6221,7 @@
       openSheet({ title: ev.title + ' · ' + fmtDateShort(ev.date), body: '<div class="menu-list">' + items.join('') + '</div>' });
     }
     function pickTraining() {
-      const ts = state.trainings.filter((t) => t.items.length && t.id !== 'ev-' + ev.id).sort((a, b) => b.updatedAt - a.updatedAt);
+      const ts = myTrainings().filter((t) => t.items.length && t.id !== 'ev-' + ev.id).sort((a, b) => b.updatedAt - a.updatedAt);
       openSheet({
         title: 'Plan für ' + fmtDateShort(ev.date),
         tall: ts.length > 3,
@@ -5994,7 +6265,7 @@
           const next = seriesFrom(ev);
           openSheet({
             title: 'Coaches · ' + fmtDateShort(ev.date),
-            body: '<p class="small muted">Wer coacht ' + (isGame(ev) ? 'dieses Spiel' : 'dieses Training') + '? Mehrere möglich – auch Spieler/innen.' + (isGame(ev) ? '' : ' Coaches, die zusagen, zählen beim Vorschlag auch als Spieler.') + '</p>' +
+            body: '<p class="small muted">Wer coacht ' + (isGame(ev) ? 'dieses Spiel' : 'dieses Training') + '? Mehrere möglich – auch Spieler/innen.' + (isGame(ev) ? '' : ' Coaches, die zusagen, zählen beim Vorschlag auch als ' + W('Spieler', 'Spielerinnen') + '.') + '</p>' +
               coachChips(ev.coaches.map((c) => c.id)) +
               (next.length > 1 ? '<label class="mini-switch co-next"><input type="checkbox" id="co-next">Auch für alle folgenden Termine der Serie (' + next.length + ')</label>' : ''),
             foot: '<button class="btn" type="button" data-sheet-close>Abbrechen</button><button class="btn btn-primary" type="button" data-co-ok>' + icon('check') + 'Speichern</button>',
@@ -6014,7 +6285,7 @@
         'game-edit': () => go('#/gameday/' + ev.game.id + '/bearbeiten?ev=' + ev.id),
         'game-share': () => shareText(ev.game.title, gameText(ev.game)),
         'game-copy': () => {
-          const g = normalizeGamePlan(Object.assign({}, ev.game, { id: getGamePlan(ev.game.id) ? 'g' + uid() : ev.game.id, createdAt: Date.now(), updatedAt: Date.now() }));
+          const g = normalizeGamePlan(Object.assign({}, ev.game, { id: getGamePlan(ev.game.id) ? 'g' + uid() : ev.game.id, division: state.division, createdAt: Date.now(), updatedAt: Date.now() }));
           state.gamePlans.push(g);
           save();
           toast('In „Mein Profil“ gespeichert', { action: 'Öffnen', onAction: () => { lastTab = 'my-gameday'; go('#/gameday/' + g.id); } });
@@ -6155,7 +6426,8 @@
       coaches: (lastTr && lastTr.coaches) || [] }, defs.training);
     const game0 = isGame(d);
     const opt = (val, label, cur) => '<option value="' + esc(val) + '"' + (val === cur ? ' selected' : '') + '>' + esc(label) + '</option>';
-    const trs = state.trainings.filter((t) => t.items.length).sort((a, b) => b.updatedAt - a.updatedAt);
+    const trs = myTrainings().filter((t) => t.items.length).sort((a, b) => b.updatedAt - a.updatedAt);
+    const gps = myGamePlans();
     const planCur = ev && ev.plan ? '__keep' : '';
     const following = ev ? seriesFrom(ev) : [];
     const startWd = (isoToDate(d.date) || new Date()).getDay();
@@ -6177,20 +6449,19 @@
       cloud.members.map((m) => opt(m.uid, m.name + (m.role !== 'player' ? ' (' + ROLES[m.role] + ')' : ''), d.responsibleId)).join('') + '</select>' +
       '<small class="k-training">Diese Person sieht den Trainingsvorschlag und legt den Plan fest.</small><small class="k-game">Diese Person organisiert das Spiel, z. B. Treffpunkt und Material.</small></label>' +
       '<fieldset class="field"><legend>Coaches</legend>' + coachChips(d.coaches.map((c) => c.id)) +
-      '<small>Mehrere möglich – auch Spieler/innen.<span class="k-training"> Coaches, die zusagen, zählen beim Trainingsvorschlag auch als Spieler.</span></small></fieldset>' +
+      '<small>Mehrere möglich – auch Spieler/innen.<span class="k-training"> Coaches, die zusagen, zählen beim Trainingsvorschlag auch als ' + W('Spieler', 'Spielerinnen') + '.</span></small></fieldset>' +
       '<label class="field k-game"><span>Game-Day-Plan</span><select name="gplan">' +
       (ev && ev.game ? opt('__keep', 'Aktuellen Plan behalten: ' + ev.game.title, '__keep') : '') +
       opt('', ev && ev.game ? 'Plan entfernen' : 'Kein Plan (nur Spielzüge)', ev && ev.game ? '__keep' : '') +
       opt('__new', 'Neu erstellen (Game-Day-Baukasten)', '') +
-      (state.gamePlans.length ? '<optgroup label="Meine Game-Day-Pläne">' + state.gamePlans.slice().sort((a, b) => b.updatedAt - a.updatedAt)
-        .map((g) => opt('g:' + g.id, g.title + (g.opponent ? ' · ' + g.opponent : ''), '')).join('') + '</optgroup>' : '') +
+      (gps.length ? '<optgroup label="Meine Game-Day-Pläne">' + gps.map((g) => opt('g:' + g.id, g.title + (g.opponent ? ' · ' + g.opponent : ''), '')).join('') + '</optgroup>' : '') +
       (teamPlansOthers().length ? '<optgroup label="Im Team geteilt">' + teamPlansOthers()
         .map((g) => opt('g:' + g.id, g.title + ' · von ' + (firstName(g.authorName) || 'Team'), '')).join('') + '</optgroup>' : '') +
       '</select><small>Ein Game-Day-Plan bringt seine Spielzüge und Bausteine mit. Bauen kannst du ihn auch in „Mein Profil“ unter „Game Day“.</small></label>' +
       '<div class="field k-game" id="ev-plays-field"><span>Spielzüge aus dem Playbook</span><div id="ev-plays" class="ev-plays"></div>' +
       '<div><button class="btn btn-sm" type="button" id="ev-plays-btn">' + icon('layers') + 'Spielzüge wählen</button></div>' +
       '<small>Alle im Team sehen die gewählten Spielzüge im Termin und können sie Schritt für Schritt anschauen.</small></div>' +
-      '<label class="field"><span>Info fürs Team</span><textarea name="note" rows="3" maxlength="1000" placeholder="z. B. Bitte Helm und Handschuhe mitnehmen">' + esc(d.note) + '</textarea></label>' +
+      '<label class="field"><span>Info fürs Team</span><textarea name="note" rows="3" maxlength="1000" placeholder="z. B. Bitte ' + W('Helm und Handschuhe', 'Mundschutz und Schutzbrille') + ' mitnehmen">' + esc(d.note) + '</textarea></label>' +
       '<label class="field k-training"><span>Trainingsplan</span><select name="plan">' +
       (ev && ev.plan ? opt('__keep', 'Aktuellen Plan behalten: ' + (ev.plan.title || ev.title), planCur) : '') +
       opt('', ev && ev.plan ? 'Plan entfernen (Vorschlag der App)' : 'Vorschlag der App (automatisch)', planCur) +
@@ -6492,17 +6763,28 @@
   }
 
   /* ---------- Mein Profil: eigener Baukasten, nur für die Person sichtbar ---------- */
-  const myDrillList = () => state.customDrills.map((d) => getDrill(d.id)).filter(Boolean).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-  const myPlayList = () => state.customPlays.map((p) => getPlay(p.id)).filter(Boolean).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  const myDrillList = () => state.customDrills.map((d) => drillMap.get(d.id)).filter(Boolean).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  const myPlayList = () => state.customPlays.map((p) => playMap.get(p.id)).filter(Boolean).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
   const ownLookup = (kind, id) => (kind === 'drills' ? getDrill(id) : kind === 'plays' ? getPlay(id) : getGamePlan(id));
   function shareOwn(kind, id) {
     if (!inTeam()) { toast('Zum Teilen musst du in einem Team sein – siehe Rubrik Team.'); return; }
+    const x = ownLookup(kind, id);
+    if (x && !inDiv(x)) { toast('Gehört zu ' + DIVISIONS[divOf(x)].label + ' – wechsle zum Teilen zuerst den Bereich.'); return; }
     if (kind === 'gameplans' && teamData.gpDenied) { toast(GP_RULES_MSG); return; }
     shareToTeam(kind, id);
   }
+  /** Eintrag aus dem anderen Bereich (z. B. über „Zurück“ oder einen Link geöffnet): Hinweis mit Knopf zum Wechseln */
+  function areaStrip(x) {
+    if (inDiv(x)) return '';
+    const k = divOf(x);
+    return '<div class="share-strip no-print">' + icon('users') + '<div><b>Gehört zu ' + DIVISIONS[k].label + '</b><small>Wechsle den Bereich, um damit zu arbeiten.</small></div>' +
+      '<button class="btn btn-sm" type="button" data-action="div-set" data-div="' + k + '">Wechseln</button></div>';
+  }
   /** Eigener Eintrag in der Detailansicht: privat oder im Team – mit Knopf zum Teilen */
   function shareStrip(kind, x) {
-    if (!x || !x.custom) return '';
+    if (!x) return '';
+    if (!inDiv(x)) return areaStrip(x);
+    if (!x.custom) return '';
     if (!inTeam()) {
       return '<div class="share-strip">' + icon('eyeOff') + '<div><b>Nur für dich sichtbar</b><small>Liegt in „Mein Profil“. Teilen kannst du, sobald du in einem Team bist.</small></div></div>';
     }
@@ -6536,12 +6818,12 @@
     const drills = myDrillList();
     const plays = myPlayList();
     const plans = myGamePlans();
-    const favN = state.favorites.filter((id) => getDrill(id)).length + state.favPlays.filter((id) => getPlay(id)).length;
+    const favN = favDrills().length + favPlayList().length;
     const row = (href, ic, label, sub, n) => '<a class="menu-item" href="' + href + '">' + icon(ic) + '<span>' + esc(label) + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span>' +
       (n != null ? '<span class="count">' + n + '</span>' : '') + icon('back', 'chev-r') + '</a>';
     const sharedOf = (l) => { const n = l.filter((x) => x.shared).length; return n ? n + ' davon im Team geteilt' : 'Privat'; };
     let html = '<section class="card mine-hero">' + (cloud.profile ? avatar(cloud.profile.name, 'avatar-lg') : '<span class="mine-ic">' + icon('user') + '</span>') +
-      '<div><h1>Mein Profil</h1><p class="small muted">' + icon('eyeOff') + '<span>Nur für dich sichtbar. Was du mit dem Team teilst, erscheint im Team-Bereich.</span></p></div></section>' +
+      '<div><h1>Mein Profil</h1><p class="small muted">' + icon('eyeOff') + '<span>Nur für dich sichtbar. Was du mit dem Team teilst, erscheint im Team-Bereich.</span></p>' + divChip() + '</div></section>' +
       '<div class="section-title"><span>Baukasten</span></div><div class="mode-grid">' +
       modeCard('#/drills/neu', 'mode-db', 'drills', 'Drill bauen', 'Ablauf, Coaching-Punkte, Material und Video') +
       modeCard('#/spielzug/neu', 'mode-rnd', 'board', 'Spielzug zeichnen', 'Auf dem Whiteboard, Schritt für Schritt') +
@@ -6552,7 +6834,7 @@
       row('#/mein/drills', 'drills', 'Meine Drills', sharedOf(drills), drills.length) +
       row('#/mein/spielzuege', 'book', 'Meine Spielzüge', sharedOf(plays), plays.length) +
       row('#/gameday', 'goal', 'Meine Game-Day-Pläne', sharedOf(plans), plans.length) +
-      row('#/trainings', 'clipboard', 'Meine Trainings', 'Gespeicherte Pläne & Live-Modus', state.trainings.length) +
+      row('#/trainings', 'clipboard', 'Meine Trainings', 'Gespeicherte Pläne & Live-Modus', myTrainings().length) +
       row('#/favoriten', 'star', 'Favoriten', 'Gemerkte Drills und Spielzüge', favN) +
       '</div></section>';
     const recent = drills.map((d) => ({ x: d, t: d.updatedAt || 0, href: '#/drills/' + d.id, name: d.name, ic: 'drills', what: 'Drill' }))
@@ -6700,8 +6982,8 @@
   }
 
   function viewFavorites() {
-    const drills = state.favorites.map(getDrill).filter(Boolean).sort(byCatName);
-    const plays = state.favPlays.map(getPlay).filter(Boolean).sort(byName);
+    const drills = favDrills().sort(byCatName);
+    const plays = favPlayList().sort(byName);
     let html = '';
     if (!drills.length && !plays.length) {
       html = '<div class="empty"><div class="empty-icon">' + icon('star') + '</div><h3>Noch keine Favoriten</h3>' +

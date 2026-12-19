@@ -1,13 +1,18 @@
 /*
  * Chur Lacrosse Trainer – Taktik-Whiteboard
  * -----------------------------------------
- * Spielfeld (Feldlacrosse, Masse in Yards), Ebenen, Touch-Bedienung.
+ * Spielfeld (Feldlacrosse), Ebenen, Touch-Bedienung.
  *
  * Koordinaten: x 0–60 (Breite), y 0–110 (Länge).
- * Das Gegnertor steht immer OBEN (y = 15), unser Tor UNTEN (y = 95):
- * Wir greifen also immer nach oben an – so sehen die Spieler sofort, welches Tor welches ist.
+ * Das Gegnertor steht immer OBEN, unser Tor UNTEN:
+ * Wir greifen also immer nach oben an – so sieht man sofort, welches Tor welches ist.
  *
- * Ein Board: { view: 'attack' | 'defense' | 'full', orient: true, active: 0, layers: [Ebene, …] }
+ * Zwei Spielfelder:
+ *   Männer (Standard): Masse in Yards, Tore bei y = 15 und 95.
+ *   Frauen (field: 'women'): Regeln World Lacrosse 2025–2026 auf 100 × 54,5 m, 1 m = 1,1 Einheiten.
+ *     Tore bei y = 13,2 und 96,8 · Torkreis 3 m · 11-m- und 15-m-Bogen · Restraining Line 22 m vor jedem Tor.
+ *
+ * Ein Board: { view: 'attack' | 'defense' | 'full', orient: true, active: 0, layers: [Ebene, …], field?: 'women' }
  * Eine Ebene: { name, note, visible, items: [Element, …] }   (Ebenen = Schritte beim Zeigen)
  * Elemente:
  *   { type: 'player', team: 'own' | 'opp', x, y, label }
@@ -109,17 +114,22 @@
     let layers = (Array.isArray(b.layers) ? b.layers : []).slice(0, MAX_LAYERS).map(normLayer).filter(Boolean);
     if (!layers.length) layers = [newLayer('Aufstellung')];
     const active = Number.isInteger(b.active) ? clamp(b.active, 0, layers.length - 1) : 0;
-    return { view: VIEWS[b.view] ? b.view : 'attack', orient: b.orient !== false, active, layers };
+    return withField({ view: VIEWS[b.view] ? b.view : 'attack', orient: b.orient !== false, active, layers }, b.field);
   }
-  function empty(view) {
-    return { view: VIEWS[view] ? view : 'attack', orient: true, active: 0, layers: [newLayer('Aufstellung'), newLayer('Laufwege')] };
+  /** Nur das Frauen-Spielfeld wird vermerkt – ältere Boards ohne Angabe bleiben unverändert. */
+  function withField(b, field) {
+    if (field === 'women') b.field = 'women';
+    return b;
+  }
+  function empty(view, field) {
+    return withField({ view: VIEWS[view] ? view : 'attack', orient: true, active: 0, layers: [newLayer('Aufstellung'), newLayer('Laufwege')] }, field);
   }
   const clone = (b) => normalize(JSON.parse(JSON.stringify(b)));
   const count = (b) => (b && Array.isArray(b.layers) ? b.layers.reduce((n, l) => n + l.items.length, 0) : 0);
   /** Kompakte Kopie ohne interne Kennungen (für Teilen, Code, Export). */
   function strip(b) {
     const n = normalize(b);
-    const out = { view: n.view };
+    const out = withField({ view: n.view }, n.field);
     if (!n.orient) out.orient = false;
     out.layers = n.layers.map((l) => {
       const o = { name: l.name };
@@ -135,25 +145,49 @@
     return '<g class="wb-banner"><rect x="5" y="' + (y - 2.4) + '" width="50" height="4.8" rx="2.4" fill="' + fill + '"/>' +
       '<text x="30" y="' + y + '" dy=".36em" text-anchor="middle" font-size="2.15" font-weight="800" fill="#fff">' + esc(text) + '</text></g>';
   }
+  const MEN_LINES = '<path d="M0 55H60M0 35H60M0 75H60M10 0V35M50 0V35M10 75V110M50 75V110M10 45V65M50 45V65M29 54l2 2M31 54l-2 2"/>';
+  /** Linien des Frauen-Spielfelds (Masse siehe oben); gerechnet fürs obere Tor, unten gespiegelt */
+  const WOMEN_LINES = (() => {
+    const G = 13.2;                                   // Torlinie
+    const at = (r, deg) => [30 + r * Math.sin(deg * Math.PI / 180), G + r * Math.cos(deg * Math.PI / 180)];
+    // Sieben Markierungen im Abstand von 4 m auf dem 11-m-Bogen
+    const hash = [-62.5, -41.67, -20.83, 0, 20.83, 41.67, 62.5].map((d) => {
+      const a = at(11.5, d);
+      const z = at(12.7, d);
+      return 'M' + f(a[0]) + ' ' + f(a[1]) + 'L' + f(z[0]) + ' ' + f(z[1]);
+    }).join('');
+    const end = '<path d="M13.5 ' + G + 'H26.7M33.3 ' + G + 'H46.5"/>' +                                             // verlängerte Torlinie
+      '<path d="M13.5 ' + G + 'A16.5 16.5 0 0 0 46.5 ' + G + '"/>' +                                                  // 15-m-Bogen
+      '<path d="M26.7 ' + G + 'L19.95 19.95A12.1 12.1 0 0 0 40.05 19.95L33.3 ' + G + '"/><path d="' + hash + '"/>' +  // 11-m-Bogen mit Markierungen
+      '<path d="M0 37.4H60"/>' +                                                                                      // Restraining Line
+      '<g fill="#fff" stroke="none"><circle cx="13.5" cy="4.4" r=".5"/><circle cx="46.5" cy="4.4" r=".5"/></g>';
+    return end + '<g transform="translate(0 110) scale(1 -1)">' + end + '</g><circle cx="30" cy="55" r="9.9"/><path d="M28.35 55H31.65"/>';
+  })();
+  const isWomen = (b) => b.field === 'women';
   function fieldSvg(b, viewKey, thumb) {
     const v = VIEWS[viewKey] || VIEWS.attack;
+    const women = isWomen(b);
     let s = '<rect x="-40" y="-40" width="140" height="190" fill="' + TURF + '"/>';
     for (let y = 0; y < 110; y += 20) s += '<rect x="0" y="' + y + '" width="60" height="10" fill="#fff" fill-opacity=".045"/>';
     s += '<g fill="none" stroke="#fff" stroke-opacity=".85" stroke-width=".32">' +
-      '<rect x="0" y="0" width="60" height="110"/>' +
-      '<path d="M0 55H60M0 35H60M0 75H60M10 0V35M50 0V35M10 75V110M50 75V110M10 45V65M50 45V65M29 54l2 2M31 54l-2 2"/></g>';
-    const goal = (y, back, fill) => '<circle cx="30" cy="' + y + '" r="3" fill="' + fill + '" stroke="#fff" stroke-opacity=".9" stroke-width=".32"/>' +
-      '<path d="M29 ' + y + 'L31 ' + y + 'L30 ' + (y + back) + 'Z" fill="#fff" fill-opacity=".4" stroke="#fff" stroke-width=".28" stroke-linejoin="round"/>' +
+      '<rect x="0" y="0" width="60" height="110"/>' + (women ? WOMEN_LINES : MEN_LINES) + '</g>';
+    const goal = (y, back, fill) => '<circle cx="30" cy="' + y + '" r="' + (women ? 3.3 : 3) + '" fill="' + fill + '" stroke="#fff" stroke-opacity=".9" stroke-width=".32"/>' +
+      '<path d="M29 ' + y + 'L31 ' + y + 'L30 ' + f(y + back) + 'Z" fill="#fff" fill-opacity=".4" stroke="#fff" stroke-width=".28" stroke-linejoin="round"/>' +
       '<path d="M29 ' + y + 'H31" stroke="#fff" stroke-width=".5"/>';
     const o = b.orient !== false;
-    s += goal(15, -1.8, o ? 'rgba(255,82,71,.4)' : 'rgba(255,255,255,.08)');
-    s += goal(95, 1.8, o ? 'rgba(98,160,255,.4)' : 'rgba(255,255,255,.08)');
+    s += goal(women ? 13.2 : 15, -1.8, o ? 'rgba(255,82,71,.4)' : 'rgba(255,255,255,.08)');
+    s += goal(women ? 96.8 : 95, 1.8, o ? 'rgba(98,160,255,.4)' : 'rgba(255,255,255,.08)');
+    if (women && !thumb) {
+      const mark = (x, y, t) => '<text x="' + x + '" y="' + y + '" font-size="1.5" font-weight="700" fill="#fff" fill-opacity=".65">' + t + '</text>';
+      s += mark(46.9, 16, '15 m') + mark(40.7, 20.6, '11 m') + mark(46.9, 95.2, '15 m') + mark(40.7, 90.6, '11 m');
+    }
     if (o && !thumb) {
       s += banner(-3.6, OPP, '▲ GEGNERTOR · hier greifen wir an');
       s += banner(113.6, OWN, '▼ UNSER TOR · hier verteidigen wir');
       const hint = (y, t) => '<text x="30" y="' + y + '" dy=".36em" text-anchor="middle" font-size="1.7" font-weight="700" fill="#fff" fill-opacity=".8">' + esc(t) + '</text>';
-      if (viewKey === 'attack') s += hint(57, '▼ unser Tor liegt hinter uns');
-      if (viewKey === 'defense') s += hint(53, '▲ Angriffsrichtung: zum Gegnertor');
+      // beim Frauen-Feld zwischen Mittelkreis und Restraining Line
+      if (viewKey === 'attack') s += hint(women ? 41.4 : 57, '▼ unser Tor liegt hinter uns');
+      if (viewKey === 'defense') s += hint(women ? 68.6 : 53, '▲ Angriffsrichtung: zum Gegnertor');
       // Pfeile am Rand: Wir spielen immer nach oben
       const y1 = v.y + v.h - 8;
       const y2 = v.y + 9;
@@ -562,7 +596,8 @@
   const ARROWS = { run: 1, pass: 1, dodge: 1, pick: 1 };
   const LABEL_CHIPS = {
     own: ['A1', 'A2', 'A3', 'M1', 'M2', 'M3', 'D1', 'D2', 'D3', 'LSM', 'FO', 'G'],
-    opp: ['X1', 'X2', 'X3', 'X4', 'X5', 'X6', 'A', 'M', 'D', 'G']
+    opp: ['X1', 'X2', 'X3', 'X4', 'X5', 'X6', 'A', 'M', 'D', 'G'],
+    ownWomen: ['A1', 'A2', 'A3', 'M1', 'M2', 'M3', 'D1', 'D2', 'D3', 'C', 'W1', 'W2', 'G']   // C = Center am Draw, W = Wing am Kreis
   };
 
   function mountEditor(el, board, ui, opts) {
@@ -816,7 +851,9 @@
 
     async function editLabel(it) {
       if (it.type === 'player') {
-        const v = await prompt('Spieler beschriften', 'Beschriftung (max. 4 Zeichen)', it.label, LABEL_CHIPS[it.team], 4);
+        const women = isWomen(b);
+        const v = await prompt(women ? 'Spielerin beschriften' : 'Spieler beschriften', 'Beschriftung (max. 4 Zeichen)', it.label,
+          LABEL_CHIPS[women && it.team === 'own' ? 'ownWomen' : it.team], 4);
         if (v == null) return;
         snap(); it.label = v.slice(0, 4);
       } else if (it.type === 'text') {
